@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>课程音频转送</title>
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="popup.js"></script>
+</head>
+<body class="popup-page">
+  <main class="popup-shell">
+    <header class="popup-header">
+      <h1>课程音频转送</h1>
+      <button class="text-button" type="button" id="open-settings">设备设置</button>
+    </header>
+    <section class="library" aria-label="选择课程">
+      <div class="library-header">
+        <div class="library-sources" role="group" aria-label="课程来源">
+          <button type="button" id="source-tongji" aria-pressed="true">同济课程</button>
+          <button type="button" id="source-youtube" aria-pressed="false">YouTube</button>
+        </div>
+        <button class="text-button" type="button" id="open-tongji">打开同济</button>
+        <button class="text-button" type="button" id="refresh-courses">刷新</button>
+      </div>
+      <div id="course-browser">
+        <div class="library-tools">
+          <input type="search" id="course-search" aria-label="搜索课程" placeholder="搜索课程" autocomplete="off">
+          <button class="text-button" type="button" id="save-current">收藏当前页</button>
+          <button class="text-button" type="button" id="add-course">添加链接</button>
+        </div>
+        <ul id="course-list" aria-label="课程列表"></ul>
+        <p id="course-empty" role="status">正在查找课程…</p>
+        <p id="course-help" class="field-help" hidden>点标题只打开课程。「播放并录音」会在当前页打开课程并启动微信录音笔。</p>
+      </div>
+      <form id="course-form" autocomplete="off" hidden>
+        <input type="url" id="course-url" aria-label="课程播放链接" placeholder="粘贴同济或 YouTube 播放链接" maxlength="4096" required>
+        <input type="text" id="course-name" aria-label="自定义课程名" placeholder="自定义课程名（可选）" maxlength="160">
+        <div class="library-tools">
+          <button class="text-button" type="button" id="cancel-course">取消</button>
+          <button class="button primary" type="submit" id="save-course">收藏课程</button>
+        </div>
+      </form>
+      <p class="message" id="course-message" role="status" hidden></p>
+    </section>
+    <div class="route-summary" id="route-summary" data-state="loading">
+      <p class="route-status" id="route-status" role="status">正在读取状态…</p>
+      <p class="source-title" id="source-title" hidden></p>
+      <p class="field-help" id="route-hint" hidden></p>
+    </div>
+    <p class="popup-error" id="error" role="alert" hidden></p>
+    <div class="route-actions">
+      <button class="button primary" type="button" id="start" disabled>开始转送</button>
+      <button class="button" type="button" id="toggle-pause" disabled>暂停转送</button>
+      <button class="button" type="button" id="stop" disabled>停止</button>
+    </div>
+    <section class="meter-group" aria-label="音频信号">
+      <div class="meter-row">
+        <label for="input-meter">标签页音频</label>
+        <meter id="input-meter" min="0" max="1" value="0"></meter>
+      </div>
+      <div class="meter-row">
+        <label for="cable-meter">转送前电平</label>
+        <meter id="cable-meter" min="0" max="1" value="0"></meter>
+      </div>
+    </section>
+    <div class="volume-control">
+      <div class="volume-label">
+        <label for="monitor-volume">听课音量</label>
+        <output for="monitor-volume" id="monitor-value" aria-live="off">100%</output>
+      </div>
+      <input id="monitor-volume" type="range" min="0" max="100" value="100" disabled>
+      <p class="field-help">只调节耳机或扬声器的音量。</p>
+    </div>
+  </main>
+</body>
+</html>

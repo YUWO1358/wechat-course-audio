@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>设备设置 · 课程音频转送</title>
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="options.js"></script>
+</head>
+<body class="settings-page">
+  <main class="settings-shell">
+    <header class="settings-header">
+      <h1>课程音频转送</h1>
+      <p>选择耳机和虚拟音频线，之后即可从课程标签页开始转送。</p>
+    </header>
+    <form id="settings-form" class="settings-panel">
+      <section aria-labelledby="device-heading">
+        <h2 id="device-heading">音频输出设备</h2>
+        <p>浏览器可能需要麦克风权限才能列出全部播放设备。扩展取得权限后立即关闭用于授权的音轨。</p>
+        <div class="device-actions">
+          <button class="button" type="button" id="authorize" disabled>授权并查找设备</button>
+          <p class="message" id="device-status" role="status">正在读取设备…</p>
+        </div>
+        <div class="device-fields">
+          <label for="monitor-device">听课设备</label>
+          <select id="monitor-device" aria-describedby="monitor-help" required disabled>
+            <option value="">请选择</option>
+          </select>
+          <p class="field-help" id="monitor-help">选择日常使用的耳机或扬声器。</p>
+          <label for="cable-device">转送设备</label>
+          <select id="cable-device" aria-describedby="cable-help" required disabled>
+            <option value="">请选择</option>
+          </select>
+          <p class="field-help" id="cable-help">Pack46 选 <b>CABLE In 16ch</b>。只有标准端点时选 <b>CABLE Input</b>。</p>
+        </div>
+      </section>
+      <div class="settings-footer">
+        <button class="button primary" id="save-settings" type="submit" disabled>保存设备</button>
+        <p class="message" id="save-status" role="status"></p>
+      </div>
+    </form>
+    <section class="settings-next" aria-labelledby="recorder-heading">
+      <h2 id="recorder-heading">微信输入法 AI 录音笔</h2>
+      <p>将 Windows 默认录音设备和默认通信录音设备设为 <b>CABLE Output</b>，播放设备保留耳机或扬声器。结束录音后可恢复原麦克风。</p>
+      <div class="device-actions">
+        <button class="button" type="button" id="check-recorder">检查录音助手</button>
+        <p class="message" id="recorder-status" role="status">只检查连接和输入，不启动录音。</p>
+      </div>
+      <details>
+        <summary>首次安装和使用</summary>
+        <p>加载完整包中的 dist 后，双击 native 文件夹里的「安装录音助手.cmd」。助手只在当前 Windows 用户下注册。</p>
+        <p>如果扩展装在其他文件夹，请在完整包根目录打开 PowerShell，改用下面的命令。</p>
+        <p style="overflow-wrap:anywhere"><code>powershell.exe -NoProfile -File .\native\install.ps1 -ExtensionId <span id="extension-id"></span></code></p>
+        <p>登录同济后打开课程列表，从工具栏选择具体回放，点「播放并录音」。没有列出课程时，可以收藏当前回放页，或添加同济和 YouTube 播放链接。</p>
+        <p>助手在本机识别微信的「开始录音」按钮，录音及转写由微信完成。点「停止」只结束转送，请在录音笔里结束录音。未安装助手也可使用原来的「开始转送」。</p>
+      </details>
+    </section>
+  </main>
+</body>
+</html>

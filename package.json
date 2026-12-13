@@ -1,0 +1,20 @@
+{
+  "name": "wechat-course-audio",
+  "version": "0.2.0",
+  "private": true,
+  "license": "SEE LICENSE IN LICENSE",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "check": "tsc --noEmit",
+    "build": "node scripts/build.mjs",
+    "test:unit": "npm run build && node --test tests/route.test.mjs tests/courses.test.mjs",
+    "test": "npm run test:unit && node tests/extension-smoke.mjs",
+    "package": "npm run build && powershell.exe -NoProfile -File scripts/package.ps1"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.1.23",
+    "playwright-core": "^1.58.2",
+    "typescript": "~5.9.3"
+  }
+}
