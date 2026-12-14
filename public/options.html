@@ -10,28 +10,32 @@
 <body class="settings-page">
   <main class="settings-shell">
     <header class="settings-header">
-      <h1>课程音频转送</h1>
-      <p>选择耳机和虚拟音频线，之后即可从课程标签页开始转送。</p>
+      <h1>设备设置</h1>
+      <p>课程音频转送</p>
     </header>
     <form id="settings-form" class="settings-panel">
       <section aria-labelledby="device-heading">
-        <h2 id="device-heading">音频输出设备</h2>
-        <p>浏览器可能需要麦克风权限才能列出全部播放设备。扩展取得权限后立即关闭用于授权的音轨。</p>
+        <h2 id="device-heading"><span class="step">1</span>选择音频输出</h2>
+        <p id="permission-help">浏览器可能需要麦克风权限来列出设备。授权后，插件会立即关闭临时音轨。</p>
         <div class="device-actions">
-          <button class="button" type="button" id="authorize" disabled>授权并查找设备</button>
+          <button class="button" type="button" id="authorize" aria-describedby="permission-help" disabled>授权并查找设备</button>
           <p class="message" id="device-status" role="status">正在读取设备…</p>
         </div>
         <div class="device-fields">
-          <label for="monitor-device">听课设备</label>
-          <select id="monitor-device" aria-describedby="monitor-help" required disabled>
-            <option value="">请选择</option>
-          </select>
-          <p class="field-help" id="monitor-help">选择日常使用的耳机或扬声器。</p>
-          <label for="cable-device">转送设备</label>
-          <select id="cable-device" aria-describedby="cable-help" required disabled>
-            <option value="">请选择</option>
-          </select>
-          <p class="field-help" id="cable-help">Pack46 选 <b>CABLE In 16ch</b>。只有标准端点时选 <b>CABLE Input</b>。</p>
+          <div>
+            <label for="monitor-device">听课设备（可选）</label>
+            <select id="monitor-device" aria-describedby="monitor-help" disabled>
+              <option value="">仅静音录课</option>
+            </select>
+            <p class="field-help" id="monitor-help">默认静音录课。想边录边听时再选耳机或扬声器，并取消「录课静音」。</p>
+          </div>
+          <div>
+            <label for="cable-device">转送设备</label>
+            <select id="cable-device" aria-describedby="cable-help" required disabled>
+              <option value="">请选择</option>
+            </select>
+            <p class="field-help" id="cable-help">优先选 <b>CABLE In 16ch</b>，没有时选 <b>CABLE Input</b>。</p>
+          </div>
         </div>
       </section>
       <div class="settings-footer">
@@ -39,22 +43,73 @@
         <p class="message" id="save-status" role="status"></p>
       </div>
     </form>
-    <section class="settings-next" aria-labelledby="recorder-heading">
-      <h2 id="recorder-heading">微信输入法 AI 录音笔</h2>
-      <p>将 Windows 默认录音设备和默认通信录音设备设为 <b>CABLE Output</b>，播放设备保留耳机或扬声器。结束录音后可恢复原麦克风。</p>
+    <section class="settings-next settings-panel" aria-labelledby="recorder-heading">
+      <h2 id="recorder-heading"><span class="step">2</span>检查微信输入法 AI 录音笔</h2>
+      <p>开始任务时，助手会把 Windows 默认麦克风切到 <b>CABLE Output</b>。任务结束或取消后恢复原设备。</p>
+      <label class="speaker-toggle"><input id="switch-speakers" type="checkbox" disabled checked>同时切换系统默认扬声器</label>
+      <p class="field-help">开启后，其他应用的声音也可能录入。只想切换麦克风时请取消勾选。下次任务生效。</p>
       <div class="device-actions">
         <button class="button" type="button" id="check-recorder">检查录音助手</button>
-        <p class="message" id="recorder-status" role="status">只检查连接和输入，不启动录音。</p>
+        <button class="button" type="button" id="recover-devices" title="仅恢复意外中断的任务留下的系统默认设备">恢复上次设备</button>
+        <p class="message" id="recorder-status" role="status">检查录音输入和已打开的微信录音笔窗口，不启动录音。</p>
       </div>
       <details>
-        <summary>首次安装和使用</summary>
-        <p>加载完整包中的 dist 后，双击 native 文件夹里的「安装录音助手.cmd」。助手只在当前 Windows 用户下注册。</p>
-        <p>如果扩展装在其他文件夹，请在完整包根目录打开 PowerShell，改用下面的命令。</p>
-        <p style="overflow-wrap:anywhere"><code>powershell.exe -NoProfile -File .\native\install.ps1 -ExtensionId <span id="extension-id"></span></code></p>
-        <p>登录同济后打开课程列表，从工具栏选择具体回放，点「播放并录音」。没有列出课程时，可以收藏当前回放页，或添加同济和 YouTube 播放链接。</p>
-        <p>助手在本机识别微信的「开始录音」按钮，录音及转写由微信完成。点「停止」只结束转送，请在录音笔里结束录音。未安装助手也可使用原来的「开始转送」。</p>
+        <summary>安装录音助手与手动录音</summary>
+        <p>加载完整包中的 <code>dist</code> 后，双击 <code>native</code> 文件夹里的「安装录音助手.cmd」。助手只在当前 Windows 用户下注册。</p>
+        <p>如果扩展从其他文件夹加载，请在完整包根目录打开 PowerShell，改用下方命令。</p>
+        <p><code>powershell.exe -NoProfile -File .\native\install.ps1 -ExtensionId <span id="extension-id"></span></code></p>
+        <p>助手在本机识别微信的「开始录音」按钮。未安装助手时，仍可点「手动转送」，再到微信录音笔手动开始和结束录音。</p>
+        <p class="field-help">若浏览器意外退出后仍是虚拟设备，可在此重试。只恢复上次切换前的设备。</p>
       </details>
     </section>
+    <details id="notes" class="settings-next settings-fold note-settings">
+      <summary id="notes-heading">连播与可选笔记</summary>
+      <p>连播时逐节保存 Markdown 笔记。单次录音只有勾选保存笔记时才会自动写入。未选择文件夹或撤销授权后，仍可单次录音。</p>
+      <p class="field-help">笔记按课程分文件夹，同名文件会自动加编号。</p>
+      <div class="device-actions">
+        <button class="button" type="button" id="choose-folder" disabled>选择文件夹</button>
+        <button class="button" type="button" id="authorize-folder" hidden>重新授权</button>
+        <p class="message" id="folder-status" role="status">正在检查笔记文件夹…</p>
+      </div>
+      <details id="manual-note">
+        <summary>手动补存一节课的笔记</summary>
+        <form id="note-form" autocomplete="off">
+          <fieldset id="note-fields" aria-label="补存课程笔记">
+            <label>课程名
+              <input type="text" id="note-course" placeholder="控制原理" maxlength="160" required>
+            </label>
+            <label>录音开始时间（北京时间）
+              <input type="datetime-local" id="note-started" required>
+            </label>
+            <label class="note-wide">课次标题
+              <input type="text" id="note-title" placeholder="2026-10-08 第1–2节 闭环控制" maxlength="160" required>
+            </label>
+            <label class="note-wide">课次链接
+              <input type="url" id="note-url" placeholder="同济回放页、B 站或 YouTube 视频网址" maxlength="4096" spellcheck="false" required>
+            </label>
+            <label class="note-wide">微信摘要
+              <textarea id="note-summary" rows="3" spellcheck="false" aria-describedby="note-help"></textarea>
+            </label>
+            <label class="note-wide">转写原文
+              <textarea id="note-transcript" rows="5" spellcheck="false" aria-describedby="note-help"></textarea>
+            </label>
+          </fieldset>
+          <p class="field-help" id="note-help">从微信录音笔粘贴摘要或原文。只有原文时，插件会在本地摘录要点。</p>
+          <div class="settings-footer">
+            <button class="button primary" type="submit" id="save-note" aria-describedby="folder-status" disabled>保存笔记</button>
+            <p class="message" id="note-status" role="status"></p>
+          </div>
+        </form>
+      </details>
+    </details>
+    <details id="catalog-settings" class="settings-next settings-fold">
+      <summary>已识别的课程</summary>
+      <p id="catalog-help">只清除这个浏览器中自动识别的课程列表。收藏、续听进度和已保存的笔记文件都会保留。</p>
+      <div class="device-actions">
+        <button class="button" type="button" id="clear-catalog" aria-describedby="catalog-help">清除已识别课程</button>
+        <p class="message" id="catalog-status" role="status"></p>
+      </div>
+    </details>
   </main>
 </body>
 </html>

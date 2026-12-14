@@ -2,11 +2,12 @@ export interface Course {
   title: string;
   url: string;
   // Short-lived reference to a currently rendered Tongji card. Never persisted.
-  card?: { tabId: number; doc: string; key: string; kind: 'recent' | 'week' | 'catalogue'; name: string };
+  card?: { tabId: number; doc: string; key: string; kind: 'recent' | 'week' | 'catalogue'; name: string; day?: string; resolved?: string };
 }
 
 const tongji = 'https://look.tongji.edu.cn';
 const youtubeHosts = new Set(['youtube.com', 'www.youtube.com', 'm.youtube.com']);
+const bilibiliHosts = new Set(['bilibili.com', 'www.bilibili.com', 'm.bilibili.com']);
 const accountRoute = /login|logout|oauth|[\/#!?&;=](?:sign[-_]?(?:in|out)|register|cas|sso|auth|token|ticket)(?:$|[.\/?&#;=_-])/i;
 const actionRoute = /(?:^|[\/#!?&;=])(?:redirect|admin|api\b|delete|remove|download|export)/i;
 const secretField = /[?&#;](?:[\w-]*(?:token|ticket|session(?:[_-]?id)?|password|secret|signature)|auth(?:orization|code)?|pwd|jwt|code|cookie|(?:api[_-]?)?key|sign)=/i;
@@ -36,6 +37,30 @@ function youtubeCourse(page: URL, title: string): Course | null {
   return { url: video.href, title: title || `YouTube · ${id}` };
 }
 
+function bilibiliCourse(page: URL, title: string): Course | null {
+  const id = /^\/video\/(BV[A-Za-z0-9]{10}|av[1-9]\d*)\/?$/.exec(page.pathname)?.[1];
+  if (!id || (id.startsWith('av') && !Number.isSafeInteger(Number(id.slice(2))))) return null;
+  const params = page.searchParams;
+  // The path and p must unambiguously identify a part without following a
+  // redirect or resolving an alternate video/stream identifier online.
+  for (const key of ['p', 't', 'bvid', 'aid']) {
+    if (params.getAll(key).length > 1) return null;
+  }
+  if ((params.has('bvid') && (!id.startsWith('BV') || params.get('bvid') !== id))
+    || (params.has('aid') && 'av' + params.get('aid') !== id)
+    || params.has('cid') || params.has('ep_id')
+    || /[?#&](?:p|t|bvid|aid|cid|ep_id)=/i.test(decodeURIComponent(page.hash))) return null;
+  const part = params.get('p') ?? '1';
+  if (!/^[1-9]\d*$/.test(part) || !Number.isSafeInteger(Number(part))) return null;
+
+  const video = new URL(`https://www.bilibili.com/video/${id}/`);
+  if (part !== '1') video.searchParams.set('p', part);
+  const time = params.get('t');
+  if (time && /^\d{1,8}$/.test(time)) video.searchParams.set('t', String(Number(time)));
+  const label = `B 站 · ${id}` + (part === '1' ? '' : ` · P${part}`);
+  return { url: video.href, title: title || label };
+}
+
 // Keep the site's own routing parameters, including query strings inside a hash route.
 function stripTracking(route: string): string {
   const mark = route.indexOf('?');
@@ -52,6 +77,7 @@ export function parseCourse(url: string, title = ''): Course | null {
     const page = new URL(url);
     if (page.username || page.password || page.port) return null;
     const label = typeof title === 'string' ? cleanTitle(title) : '';
+    if (bilibiliHosts.has(page.hostname)) return bilibiliCourse(page, label);
     if (page.origin !== tongji) return youtubeCourse(page, label);
 
     const route = decodeURIComponent(page.pathname + page.search + page.hash);
@@ -76,8 +102,12 @@ export function scanTongji(): Course[] {
   const courses = new Map<string, Course>();
   // SPAs may render lesson tiles without href. An open player can still be
   // offered directly, even when its parent catalogue is not link-based.
-  if (document.querySelector('video, audio')) {
-    const title = document.querySelector('.header-info .course_name')?.getAttribute('title')
+  const headings = [...document.querySelectorAll<HTMLElement>('.header-info .course_name[title]')].filter((node) =>
+    !node.closest('[hidden], [aria-hidden="true"], [inert]')
+      && node.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }));
+  const heading = headings.length === 1 && headings[0].getAttribute('title');
+  if (document.querySelector('video, audio') || (heading && location.pathname === '/livingroom')) {
+    const title = heading
       || document.querySelector('main h1, [class*="course-title"], [class*="lesson-title"], h1:not(#seoHeader)')?.textContent
       || document.title || '当前回放';
     courses.set(location.href, { url: location.href, title: title.trim().slice(0, 160) });

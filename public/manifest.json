@@ -1,11 +1,15 @@
 {
   "manifest_version": 3,
   "name": "课程音频转送",
-  "version": "0.2.0",
-  "description": "将当前课程标签页的音频同时送到耳机和 VB-CABLE，供微信输入法 AI 录音笔使用。",
+  "version": "0.3.8",
+  "description": "将课程音频送到 VB-CABLE 供微信输入法 AI 录音笔转写，默认静音录课，也能边录边听。",
   "minimum_chrome_version": "116",
   "permissions": ["activeTab", "tabCapture", "offscreen", "storage", "scripting", "nativeMessaging"],
-  "host_permissions": ["https://look.tongji.edu.cn/*", "https://www.youtube.com/*", "https://youtube.com/*", "https://m.youtube.com/*"],
+  "host_permissions": [
+    "https://look.tongji.edu.cn/*",
+    "https://www.youtube.com/*", "https://youtube.com/*", "https://m.youtube.com/*",
+    "https://www.bilibili.com/*", "https://bilibili.com/*", "https://m.bilibili.com/*"
+  ],
   "action": {
     "default_title": "课程音频转送",
     "default_popup": "popup.html"

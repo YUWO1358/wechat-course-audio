@@ -10,49 +10,87 @@
 <body class="popup-page">
   <main class="popup-shell">
     <header class="popup-header">
-      <h1>课程音频转送</h1>
+      <h1><svg aria-hidden="true" viewBox="0 0 30 30"><rect width="30" height="30" rx="9" fill="#22636c"/><path d="M6.5 14v3m4-7v10m4-14v18m4-13v8m4-6v4" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/></svg>课程音频转送</h1>
+      <label class="speaker-toggle quiet-toggle" title="录音和转送时关闭本机课程声音，微信仍可录音"><input type="checkbox" id="quiet-mode" checked disabled>录课静音</label>
       <button class="text-button" type="button" id="open-settings">设备设置</button>
     </header>
     <section class="library" aria-label="选择课程">
-      <div class="library-header">
+      <div class="library-header" id="library-header">
         <div class="library-sources" role="group" aria-label="课程来源">
           <button type="button" id="source-tongji" aria-pressed="true">同济课程</button>
+          <button type="button" id="source-bilibili" aria-pressed="false">B站</button>
           <button type="button" id="source-youtube" aria-pressed="false">YouTube</button>
         </div>
         <button class="text-button" type="button" id="open-tongji">打开同济</button>
-        <button class="text-button" type="button" id="refresh-courses">刷新</button>
+        <button class="text-button" type="button" id="open-bilibili" hidden>打开 B 站</button>
+        <button class="button primary" type="button" id="refresh-courses" title="将当前同济页面上能识别的课次保存到浏览器">识别课程</button>
       </div>
       <div id="course-browser">
         <div class="library-tools">
-          <input type="search" id="course-search" aria-label="搜索课程" placeholder="搜索课程" autocomplete="off">
+          <input type="search" id="course-search" aria-label="搜索课程" placeholder="搜索课程，如热工学" autocomplete="off">
+        </div>
+        <div id="course-list" aria-label="课程列表"></div>
+        <p id="course-empty" role="status">正在查找课程…</p>
+        <p id="course-help" class="field-help" hidden></p>
+        <div class="library-actions">
+          <label id="single-option" hidden><input id="save-single" type="checkbox" autocomplete="off">单次也存笔记</label>
           <button class="text-button" type="button" id="save-current">收藏当前页</button>
           <button class="text-button" type="button" id="add-course">添加链接</button>
         </div>
-        <ul id="course-list" aria-label="课程列表"></ul>
-        <p id="course-empty" role="status">正在查找课程…</p>
-        <p id="course-help" class="field-help" hidden>点标题只打开课程。「播放并录音」会在当前页打开课程并启动微信录音笔。</p>
       </div>
+      <section id="batch-panel" aria-label="勾选连播课次" hidden>
+        <div class="batch-bar">
+          <button class="text-button" type="button" id="batch-back">‹ 返回</button>
+          <h2 id="batch-group" tabindex="-1"></h2>
+          <button class="text-button" type="button" id="batch-all">全选</button>
+        </div>
+        <p class="field-help" id="batch-help">默认从头录，长课约每 2 小时分段，合存一份笔记。</p>
+        <label id="resume-first-option" class="speaker-toggle" hidden>
+          <input type="checkbox" id="resume-first">
+          <span id="resume-first-label"></span>
+        </label>
+        <div id="batch-lessons" role="group" aria-label="连播课次"></div>
+        <div class="recorder-preflight">
+          <span id="recorder-check-status" role="status"></span>
+          <button type="button" class="text-button" id="recheck-recorder">重新检查</button>
+        </div>
+        <div id="batch-destination"></div>
+        <div class="batch-bar batch-submit">
+          <span id="batch-count" role="status"></span>
+          <button class="button primary" type="button" id="batch-start" aria-describedby="batch-help recorder-check-status" disabled>开始连播并录音</button>
+        </div>
+      </section>
       <form id="course-form" autocomplete="off" hidden>
-        <input type="url" id="course-url" aria-label="课程播放链接" placeholder="粘贴同济或 YouTube 播放链接" maxlength="4096" required>
+        <input type="url" id="course-url" aria-label="课程播放链接" placeholder="粘贴同济、B 站或 YouTube 播放链接" maxlength="4096" required>
         <input type="text" id="course-name" aria-label="自定义课程名" placeholder="自定义课程名（可选）" maxlength="160">
         <div class="library-tools">
           <button class="text-button" type="button" id="cancel-course">取消</button>
           <button class="button primary" type="submit" id="save-course">收藏课程</button>
         </div>
       </form>
+      <div id="note-destination" hidden>
+        <span id="folder-hint" role="status"></span>
+        <button type="button" class="text-button" id="setup-notes">选择文件夹</button>
+      </div>
       <p class="message" id="course-message" role="status" hidden></p>
     </section>
+    <p class="field-help" id="device-mode" hidden></p>
     <div class="route-summary" id="route-summary" data-state="loading">
       <p class="route-status" id="route-status" role="status">正在读取状态…</p>
       <p class="source-title" id="source-title" hidden></p>
       <p class="field-help" id="route-hint" hidden></p>
+      <p class="field-help" id="batch-state" role="status" hidden></p>
     </div>
     <p class="popup-error" id="error" role="alert" hidden></p>
+    <button class="button" id="recover-note" type="button" hidden>补存本节笔记</button>
+    <div class="audio-controls">
     <div class="route-actions">
       <button class="button primary" type="button" id="start" disabled>开始转送</button>
       <button class="button" type="button" id="toggle-pause" disabled>暂停转送</button>
       <button class="button" type="button" id="stop" disabled>停止</button>
     </div>
+    <details class="sound-details">
+      <summary>听课音量与电平</summary>
     <section class="meter-group" aria-label="音频信号">
       <div class="meter-row">
         <label for="input-meter">标签页音频</label>
@@ -66,10 +104,12 @@
     <div class="volume-control">
       <div class="volume-label">
         <label for="monitor-volume">听课音量</label>
-        <output for="monitor-volume" id="monitor-value" aria-live="off">100%</output>
+        <output for="monitor-volume" id="monitor-value" aria-live="off">0%</output>
       </div>
-      <input id="monitor-volume" type="range" min="0" max="100" value="100" disabled>
-      <p class="field-help">只调节耳机或扬声器的音量。</p>
+      <input id="monitor-volume" type="range" min="0" max="100" value="0" disabled>
+      <p class="field-help">调高音量会取消录课静音。微信收到的音量不变。</p>
+    </div>
+    </details>
     </div>
   </main>
 </body>

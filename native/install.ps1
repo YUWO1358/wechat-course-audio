@@ -48,17 +48,27 @@ $metadata = Get-ChildItem -LiteralPath $sdkRoot -Directory -ErrorAction Silently
     Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1
 if (!$metadata) { throw '找不到 Windows.winmd，请先安装 Windows 10 或 11 SDK。' }
 $compiler = Join-Path $framework 'csc.exe'
+$toolsRoot = Join-Path ${env:ProgramFiles(x86)} 'Microsoft SDKs\Windows'
+$tlb = Get-ChildItem -LiteralPath $toolsRoot -Filter TlbImp.exe -File -Recurse -ErrorAction SilentlyContinue |
+    Where-Object { $_.FullName -match '\\NETFX 4\.[0-9.]+ Tools\\x64\\TlbImp\.exe$' } |
+    Sort-Object FullName -Descending | Select-Object -First 1
+if (!$tlb) { throw '请安装 .NET Framework 4.8 SDK 中的 NETFX Tools（TlbImp.exe）后再安装录音助手。' }
 $references = @(
-    'System.dll', 'System.Core.dll', 'System.Drawing.dll', 'System.Windows.Forms.dll',
-    'System.Web.Extensions.dll', 'System.Runtime.dll', 'System.Runtime.WindowsRuntime.dll',
-    'WPF\WindowsBase.dll', 'WPF\UIAutomationClient.dll', 'WPF\UIAutomationTypes.dll'
+    'System.dll', 'System.Core.dll', 'System.Drawing.dll', 'System.Windows.Forms.dll', 'System.Security.dll',
+    'System.Web.Extensions.dll', 'System.Runtime.dll', 'System.Runtime.WindowsRuntime.dll'
 )
 $options = @('/nologo', '/target:exe', '/platform:x64', '/optimize+', '/langversion:5', '/codepage:65001')
 foreach ($reference in $references) { $options += "/reference:$framework\$reference" }
 $options += "/reference:$($metadata.FullName)\Windows.winmd"
-$sources = @((Join-Path $PSScriptRoot 'Program.cs'), (Join-Path $PSScriptRoot 'Audio.cs'))
+$sources = @((Join-Path $PSScriptRoot 'Program.cs'), (Join-Path $PSScriptRoot 'Audio.cs'), (Join-Path $PSScriptRoot 'Lesson.cs'))
 $compiled = Join-Path ([IO.Path]::GetTempPath()) ("WeChatCourseAudio-{0}.exe" -f [guid]::NewGuid())
+$interop = [IO.Path]::ChangeExtension($compiled, '.dll')
 try {
+    # Embed the Windows UI Automation COM interfaces. Loading the old WPF provider
+    # in the same process can hide WeType's embedded browser accessibility tree.
+    & $tlb.FullName "$env:SystemRoot\System32\UIAutomationCore.dll" /namespace:NativeUI "/out:$interop" /silent
+    if ($LASTEXITCODE -ne 0 -or ![IO.File]::Exists($interop)) { throw '无法读取 Windows 辅助功能接口。' }
+    $options += "/link:$interop"
     & $compiler @options "/out:$compiled" @sources
     if ($LASTEXITCODE -ne 0 -or ![IO.File]::Exists($compiled)) { throw '本地助手编译失败。' }
     if ($CheckOnly) {
@@ -111,4 +121,5 @@ try {
     Write-Output '已为当前用户的 Chrome 和 Edge 注册本地助手。'
 } finally {
     [IO.File]::Delete($compiled)
+    [IO.File]::Delete($interop)
 }

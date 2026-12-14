@@ -17,7 +17,7 @@ using Windows.Media.Ocr;
 
 // One operation per native messaging process. No URL, title, path or coordinates
 // are accepted from the browser. Only interact with WeType's own recorder window.
-internal static class Program
+internal static partial class Program
 {
     [StructLayout(LayoutKind.Sequential)] struct Point32 { public int X, Y; }
     [StructLayout(LayoutKind.Sequential)] struct Rect32 { public int Left, Top, Right, Bottom; }
@@ -35,12 +35,15 @@ internal static class Program
     [DllImport("user32.dll")] static extern int MapWindowPoints(IntPtr from, IntPtr to, ref Point32 point, uint count);
     [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
 
-    static IntPtr Recorder()
+    const string Minimized = "微信输入法 AI 录音笔已最小化，请还原窗口后重试。";
+    const string MissingWindow = "未找到微信输入法 AI 录音笔窗口，请打开录音笔后重试。";
+
+    static IntPtr Recorder(bool includeMinimized = false)
     {
         var matches = new List<IntPtr>();
         EnumWindows(delegate(IntPtr h, IntPtr _)
         {
-            if (!IsWindowVisible(h) || IsIconic(h)) return true;
+            if (!IsWindowVisible(h)) return true;
             var title = new StringBuilder(64);
             GetWindowText(h, title, 64);
             if (title.ToString() != "录音笔" && title.ToString() != "AI 录音笔") return true;
@@ -54,7 +57,10 @@ internal static class Program
             }
             return true;
         }, IntPtr.Zero);
-        return matches.Count == 1 ? matches[0] : IntPtr.Zero;
+        if (matches.Count > 1) throw new Exception("找到多个微信录音笔窗口，请只保留一个。");
+        if (matches.Count == 0) return IntPtr.Zero;
+        if (!includeMinimized && IsIconic(matches[0])) throw new Exception(Minimized);
+        return matches[0];
     }
 
     // The native sidebar is not part of the embedded document's accessibility tree.
@@ -103,35 +109,43 @@ internal static class Program
                     label.SetPixel(x, y, c.R < 175 && c.G < 210 && c.G-c.R > 25 ? Color.Black : Color.White);
                 }
                 const int scale = 4;
-                using (var enlarged = new Bitmap(label, label.Width * scale, label.Height * scale))
-                using (var input = new SoftwareBitmap(BitmapPixelFormat.Bgra8, enlarged.Width, enlarged.Height, BitmapAlphaMode.Ignore))
-                {
-                    var bits = enlarged.LockBits(new Rectangle(0, 0, enlarged.Width, enlarged.Height),
-                        ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
-                    byte[] data = new byte[bits.Stride * bits.Height];
-                    try { Marshal.Copy(bits.Scan0, data, 0, data.Length); }
-                    finally { enlarged.UnlockBits(bits); }
-                    input.CopyFromBuffer(data.AsBuffer());
-                    var engine = OcrEngine.TryCreateFromLanguage(new Windows.Globalization.Language("zh-Hans-CN"));
-                    if (engine == null) throw new Exception("Windows 缺少简体中文文字识别组件，请手动开始录音。");
-                    var result = engine.RecognizeAsync(input).AsTask().GetAwaiter().GetResult();
-                    var lines = result.Lines.Where(l => Regex.Replace(l.Text, @"\s", "").TrimStart('♩', '♪') == "开始录音").ToArray();
-                    if (lines.Length != 1) return null;
-                    var words = lines[0].Words;
-                    int x = (int)((words.First().BoundingRect.Left + words.Last().BoundingRect.Right) / (2 * scale));
-                    int y = (int)((words.First().BoundingRect.Top + words.First().BoundingRect.Bottom) / (2 * scale));
-                    if (x < 1 || y < 1 || x >= roi.Width || y >= roi.Height) return null;
-                    return new Point32 { X = x + roi.Left, Y = y + roi.Top };
-                }
+                var result = Recognize(label, scale);
+                var lines = result.Lines.Where(l => Regex.Replace(l.Text, @"\s", "").TrimStart('♩', '♪') == "开始录音").ToArray();
+                if (lines.Length != 1) return null;
+                var words = lines[0].Words;
+                int centerX = (int)((words.First().BoundingRect.Left + words.Last().BoundingRect.Right) / (2 * scale));
+                int centerY = (int)((words.First().BoundingRect.Top + words.First().BoundingRect.Bottom) / (2 * scale));
+                if (centerX < 1 || centerY < 1 || centerX >= roi.Width || centerY >= roi.Height) return null;
+                return new Point32 { X = centerX + roi.Left, Y = centerY + roi.Top };
             }
         }
     }
 
-    static void ClickStart(IntPtr window, Point32 point)
+    static OcrResult Recognize(Bitmap label, int scale)
     {
-        if (Recorder() != window || Audio.Check() != "ready") throw new Exception("录音笔或设备状态已变化，未重复启动。");
+        using (var enlarged = new Bitmap(label, label.Width * scale, label.Height * scale))
+        using (var input = new SoftwareBitmap(BitmapPixelFormat.Bgra8, enlarged.Width, enlarged.Height, BitmapAlphaMode.Ignore))
+        {
+            var bits = enlarged.LockBits(new Rectangle(0, 0, enlarged.Width, enlarged.Height),
+                ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+            byte[] data = new byte[bits.Stride * bits.Height];
+            try { Marshal.Copy(bits.Scan0, data, 0, data.Length); }
+            finally { enlarged.UnlockBits(bits); }
+            input.CopyFromBuffer(data.AsBuffer());
+            var engine = OcrEngine.TryCreateFromLanguage(new Windows.Globalization.Language("zh-Hans-CN"));
+            if (engine == null) throw new Exception("Windows 缺少简体中文文字识别组件，请手动开始录音。");
+            return engine.RecognizeAsync(input).AsTask().GetAwaiter().GetResult();
+        }
+    }
+
+    static void ClickRecorder(IntPtr window, Point32 point, string session = null)
+    {
+        if (Audio.Check() != (session == null ? "ready" : "recording")
+            || (session != null && Audio.Session != session) || Recorder() != window)
+            throw new Exception("录音笔或设备状态已变化，已取消操作。");
         int owner;
-        GetWindowThreadProcessId(window, out owner);
+        if (GetWindowThreadProcessId(window, out owner) == 0 || owner <= 0)
+            throw new Exception("录音笔窗口已关闭，请重新打开。");
         var target = window;
         for (int i = 0; i < 12; i++)
         {
@@ -139,23 +153,31 @@ internal static class Program
             if (child == IntPtr.Zero || child == target) break;
             int pid;
             GetWindowThreadProcessId(child, out pid);
-            if (pid != owner) throw new Exception("录音控件无法确认，请手动开始录音。");
+            if (pid != owner) throw new Exception("录音控件无法确认，请检查微信录音笔。");
             MapWindowPoints(target, child, ref point, 1);
             target = child;
         }
         var pos = new IntPtr((point.Y << 16) | (point.X & 65535));
         if (!PostMessage(target, 0x0201, new IntPtr(1), pos) || !PostMessage(target, 0x0202, IntPtr.Zero, pos))
-            throw new Exception("未能操作录音笔，请手动开始录音。");
+            throw new Exception("未能操作录音笔，请检查微信录音笔。");
     }
 
     static readonly JavaScriptSerializer json = new JavaScriptSerializer();
 
     static string ReadAction(BinaryReader input)
     {
+        bool speakers;
+        return ReadAction(input, out speakers);
+    }
+
+    static string ReadAction(BinaryReader input, out bool speakers)
+    {
         int size = input.ReadInt32();
         if (size < 1 || size > 256) throw new Exception("请求长度不正确。");
-        var request = json.Deserialize<Dictionary<string,string>>(Encoding.UTF8.GetString(input.ReadBytes(size)));
-        return request["action"];
+        var request = json.Deserialize<Dictionary<string,object>>(Encoding.UTF8.GetString(input.ReadBytes(size)));
+        object value;
+        speakers = request.TryGetValue("speakers", out value) && value is bool && (bool)value;
+        return request["action"] as string;
     }
 
     static void Reply(BinaryWriter output, object result)
@@ -166,50 +188,138 @@ internal static class Program
         output.Flush();
     }
 
-    static string Run(string action, BinaryReader input, BinaryWriter output)
+    static int Remaining(Stopwatch timer, int limit)
     {
-        if (action != "check" && action != "start" && action != "inspect") throw new Exception("未知操作。");
-        if (action != "inspect")
+        return (int)Math.Max(0L, limit - timer.ElapsedMilliseconds);
+    }
+
+    // PrintWindow, OCR and Core Audio can block. Only read-only probes run
+    // on the worker thread, so a timed-out operation can never send a click.
+    static T Probe<T>(Func<T> read, int milliseconds)
+    {
+        if (milliseconds <= 0) return default(T);
+        var task = Task.Run(read);
+        if (Task.WaitAny(new Task[] { task }, milliseconds) < 0) return default(T);
+        return task.GetAwaiter().GetResult();
+    }
+
+    static bool SameButton(Point32 first, Point32? next)
+    {
+        return next.HasValue && Math.Abs(first.X - next.Value.X) <= 3 && Math.Abs(first.Y - next.Value.Y) <= 3;
+    }
+
+    static void StartRecording(IntPtr window, Point32 point, BinaryReader input, BinaryWriter output)
+    {
+        Reply(output, new { state = "confirm" });
+        var approval = Task.Run(() => ReadAction(input));
+        if (Task.WaitAny(new Task[] { approval }, 4000) < 0)
+            throw new Exception("浏览器确认课程超时，未点击「开始录音」。");
+        if (approval.Status != TaskStatus.RanToCompletion || approval.Result != "confirm")
+            throw new Exception("课程启动已取消，未点击「开始录音」。");
+
+        // Revalidate after the browser's potentially slow player check. Leave
+        // the search loop before requesting consent, even if the click fails.
+        try
+        {
+            if (Recorder() != window) throw new Exception("录音笔窗口已切换。");
+            var latest = Probe(() => StartButton(window), 2000);
+            if (!SameButton(point, latest)) throw new Exception("「开始录音」按钮已变化或无法识别，未点击。");
+            ClickRecorder(window, latest.Value);
+        }
+        catch (Exception error)
+        {
+            throw new Exception("浏览器已确认课程，微信录音笔启动失败。" + error.Message);
+        }
+
+        var timer = Stopwatch.StartNew();
+        while (Remaining(timer, 7000) > 0)
+        {
+            Thread.Sleep(Math.Min(250, Remaining(timer, 7000)));
+            string state;
+            try { state = Probe(Audio.Check, Remaining(timer, 7000)); }
+            catch (Exception error)
+            {
+                throw new Exception("已点击「开始录音」，核验微信录音失败。" + error.Message);
+            }
+            if (state == "recording") return;
+            if (state == null) break;
+        }
+        throw new Exception("已点击「开始录音」，7 秒内未检测到微信从 CABLE Output 录音，请查看录音笔。");
+    }
+
+    static object Run(string action, BinaryReader input, BinaryWriter output)
+    {
+        if (action != "check" && action != "start" && action != "inspect" && action != "lesson") throw new Exception("未知操作。");
+        bool inspect = action == "inspect";
+        if (!inspect)
         {
             string current = Audio.Check();
-            if (action == "check") return current;
+            if (action == "check") return new { state = current };
             if (current == "recording") throw new Exception("微信已有录音，请先结束原录音。");
         }
-        if (Recorder() == IntPtr.Zero)
-        {
-            if (action == "inspect") throw new Exception("请先打开微信输入法 AI 录音笔。");
-            Process.Start(new ProcessStartInfo("wetype://voiceRecorder") { UseShellExecute = true });
-        }
         var timer = Stopwatch.StartNew();
-        while (timer.ElapsedMilliseconds < 6500)
+        int limit = inspect ? 6500 : 12000;
+        IntPtr initial = Recorder(true);
+        if (initial == IntPtr.Zero || IsIconic(initial))
         {
-            IntPtr window = Recorder();
-            if (window != IntPtr.Zero)
+            if (inspect) throw new Exception(initial == IntPtr.Zero ? MissingWindow : Minimized);
+            try { Process.Start(new ProcessStartInfo("wetype://voiceRecorder") { UseShellExecute = true }); }
+            catch (System.ComponentModel.Win32Exception)
             {
-                var point = StartButton(window);
+                throw new Exception("未能打开微信输入法 AI 录音笔，请手动打开后重试。");
+            }
+        }
+        while (Remaining(timer, limit) > 0)
+        {
+            IntPtr window = Recorder(true);
+            if (window != IntPtr.Zero && !IsIconic(window))
+            {
+                var point = Probe(() => StartButton(window), Remaining(timer, limit));
                 if (point.HasValue)
                 {
-                    if (action == "inspect") return "found";
-                    var confirmed = StartButton(window);
-                    if (!confirmed.HasValue || !point.Value.Equals(confirmed.Value)) continue;
-                    // The browser must still be on the same lesson and explicitly confirm
-                    // this attempt. Closing the port or cancelling cannot grant consent.
-                    Reply(output, new { state = "confirm" });
-                    var approval = Task.Run(() => ReadAction(input));
-                    if (!approval.Wait(1800) || approval.Result != "confirm" || timer.ElapsedMilliseconds > 9000)
-                        throw new Exception("课程启动已取消或确认超时。");
-                    ClickStart(window, point.Value);
-                    for (int i = 0; i < 20; i++)
+                    if (inspect) return new { state = "found" };
+                    var confirmed = Probe(() => StartButton(window), Remaining(timer, limit));
+                    if (SameButton(point.Value, confirmed) && Recorder() == window)
                     {
-                        Thread.Sleep(250);
-                        if (Audio.Check() == "recording") return "recording";
+                        StartRecording(window, confirmed.Value, input, output);
+                        if (action == "lesson") return MonitorLesson(window, Audio.Session, input, output);
+                        return new { state = "recording" };
                     }
-                    throw new Exception("未检测到微信从 CABLE Output 录音，请查看录音笔。");
                 }
             }
-            Thread.Sleep(350);
+            Thread.Sleep(Math.Min(350, Remaining(timer, limit)));
         }
-        throw new Exception("找不到唯一的「开始录音」按钮，请打开微信输入法录音笔并检查当前状态。");
+        if (Recorder() == IntPtr.Zero) throw new Exception(MissingWindow);
+        throw new Exception("已找到微信录音笔窗口，未能稳定识别唯一的「开始录音」按钮，请确认按钮可见。");
+    }
+
+    // The device port lives across all lessons. The recorder uses its own
+    // mutex, so ending one recording does not release the device defaults.
+    static object Devices(string action, bool speakers, BinaryReader input, BinaryWriter output, string speakerName = null)
+    {
+        using (var gate = new Mutex(false, @"Local\WeChatCourseAudio.Devices"))
+        {
+            try
+            {
+                if (!gate.WaitOne(0)) throw new Exception("另一个任务正在使用虚拟设备，请先结束该任务。");
+            }
+            catch (AbandonedMutexException) { /* We own it now. Recover before switching again. */ }
+            try
+            {
+                if (action == "recover") Audio.Recover();
+                else if (action == "resetInput") Audio.ResetInput(speakerName);
+                else
+                {
+                    using (Audio.Route(speakers))
+                    {
+                        Reply(output, new { state = "routed" });
+                        if (ReadAction(input) != "restore") throw new Exception("已取消设备切换。");
+                    }
+                }
+                return new { state = "restored" };
+            }
+            finally { gate.ReleaseMutex(); }
+        }
     }
 
     static void Main(string[] args)
@@ -220,17 +330,44 @@ internal static class Program
         object result;
         try
         {
+            if ((args.Length == 1 && (args[0] == "--devices" || args[0] == "--restore-microphone"))
+                || (args.Length == 2 && args[0] == "--restore-defaults"))
+            {
+                // Local maintenance only. The extension never receives hardware names
+                // or an operation to set a physical microphone.
+                if (args[0] != "--devices") Devices("resetInput", false, input, output, args.Length == 2 ? args[1] : null);
+                Console.OutputEncoding = new UTF8Encoding(false);
+                Console.WriteLine(json.Serialize(Audio.Defaults()));
+                return;
+            }
             if (args.Length == 0 || !Regex.IsMatch(args[0], @"^chrome-extension://[a-p]{32}/$"))
                 throw new Exception("请从扩展启动。");
-            var action = ReadAction(input);
+            bool speakers;
+            var action = ReadAction(input, out speakers);
+            if (action == "route" || action == "recover")
+                result = Devices(action, speakers, input, output);
+            else
             using (var gate = new Mutex(false, @"Local\WeChatCourseAudio.Recorder"))
             {
                 if (!gate.WaitOne(0)) throw new Exception("录音助手正在处理上次操作。");
-                try { result = new { state = Run(action, input, output) }; }
+                try
+                {
+                    if (action == "probe") result = new { state = Audio.CanRoute(speakers) };
+                    else result = Run(action, input, output);
+                }
                 finally { gate.ReleaseMutex(); }
             }
         }
-        catch (Exception e) { result = new { state = "error", message = e.Message }; }
+        catch (Exception e)
+        {
+            if (args.Length > 0 && args[0].StartsWith("--"))
+            {
+                Console.Error.WriteLine(e.Message);
+                Environment.ExitCode = 1;
+                return;
+            }
+            result = new { state = "error", message = e.Message };
+        }
         try { Reply(output, result); }
         catch (IOException) { /* The browser already closed the port. */ }
     }
