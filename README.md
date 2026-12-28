@@ -2,10 +2,6 @@
 
 我上了一门全是知识点的课，实在无心好好复习，于是做了这个工具。
 
-有几节课我没去听，偏偏老师上课时会在书上圈重点。复习时翻到一道例题，我只想知道老师讲过没有、当时怎么讲的。为找这几分钟，把三个多小时的回放从头拖到尾，实在太费劲了。
-
-现在我把课堂录音转成带时间的文字。拿短片里的课来说，搜「定位误差」，十讲里找到了 21 段相关讲解。点一句原文，就能回到第 44 分钟，听老师讲那道例题。把这些讲解和课本上的图、公式对起来，就有了一份针对这门课的复习笔记。
-
 **[下载 Windows 桌面版](https://github.com/YUWO1358/wechat-course-audio/releases/download/v0.4.0-preview.18/wechat-course-audio-desktop-v0.4.0-preview.18-windows-x64.zip)** · [两分钟实录](https://github.com/YUWO1358/wechat-course-audio/releases/download/v0.4.0-preview.18/CourseDesk-intro-zh.mp4) · [桌面版使用说明](desktop/README.md) · [全部下载与校验](https://github.com/YUWO1358/wechat-course-audio/releases/tag/v0.4.0-preview.18) · [浏览器扩展 v0.3.8](#extension)
 
 [![两分钟实录，看看怎样从三个多小时的回放里找到老师讲过的重点](docs/coursedesk-intro-v0.4.jpg)](https://github.com/YUWO1358/wechat-course-audio/releases/download/v0.4.0-preview.18/CourseDesk-intro-zh.mp4)
