@@ -1,9 +1,19 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { biliSeries, biliTitle, findSeries, lessonKey } from '../dist/series.js';
+import { biliSeries, biliTitle, courseName, findSeries, lessonKey } from '../dist/series.js';
 
 const home = 'https://look.tongji.edu.cn/';
 const subject = '工程热力学与传热学';
+
+test('同济的时间式课次保留秒数，按原课程归档，同日不同时间不合并', () => {
+  const a = { ...video(subject, 1), title: subject + ' 2026-10-10第08:00:04' };
+  const b = { ...video(subject, 2), title: subject + ' 2026-10-10第08:00:05' };
+  const c = { ...video(subject, 3), title: subject + ' 2026-10-10第8节' };
+  assert.equal(courseName(a), subject);
+  assert.notEqual(lessonKey(a), lessonKey(b));
+  assert.notEqual(lessonKey(a), lessonKey(c));
+  assert.deepEqual(findSeries('热工学', [b, a])[0].lessons, [a, b]);
+});
 
 test('B 站只组合同一视频的普通分 P，不混入定点收藏或同名视频', () => {
   const url = 'https://www.bilibili.com/video/BV1ab411c7de/';

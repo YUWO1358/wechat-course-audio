@@ -2,6 +2,7 @@ import { parseCourse, scanTongji } from './courses.js';
 import { progressUrl, readProgress } from './progress.js';
 import { scanCataloguePages } from './pagination.js';
 import { tongjiCards } from './tongji.js';
+import { tongjiPeriod as period } from './series.js';
 
 export const CATALOG_KEY = 'tongjiCatalog';
 const home = 'https://look.tongji.edu.cn/';
@@ -17,7 +18,6 @@ export interface CatalogEntry {
 
 const compact = (s: string) => s.normalize('NFKC').replace(/\s/g, '');
 const weekly = /^(\d{2})\/(\d{2}) 周[一二三四五六日天] (.+) (?:[01]?\d|2[0-3]):[0-5]\d$/;
-const period = /(?:(\d{4})[-./年])?(\d{1,2})[-./月](\d{1,2})日?\s*第\s*(\d{1,2})(?:\s*[-–—~至]\s*(\d{1,2}))?\s*节$/;
 
 function replay(raw: string): string {
   const url = progressUrl(raw);
@@ -31,6 +31,7 @@ export function teachingGroup(url: string): string {
 
 function titleKey(row: CatalogEntry): string {
   const slot = period.exec(row.title);
+  if (slot?.[6]) return [compact(row.name), slot[1], row.day, 'time', slot[6]].join(':');
   return slot
     ? [compact(row.name), slot[1], row.day, Number(slot[4]), Number(slot[5] ?? slot[4])].join(':')
     : compact(row.title);
@@ -56,7 +57,7 @@ function entry(value: unknown): CatalogEntry | undefined {
     const date = Number(week?.[2] ?? slot?.[3]);
     const when = new Date(Date.UTC(year, month - 1, date));
     if (when.getUTCMonth() + 1 !== month || when.getUTCDate() !== date) return;
-    if (slot && (Number(slot[4]) < 1 || Number(slot[5] ?? slot[4]) < Number(slot[4]))) return;
+    if (slot && !slot[6] && (Number(slot[4]) < 1 || Number(slot[5] ?? slot[4]) < Number(slot[4]))) return;
     record.day = when.toISOString().slice(5, 10);
   }
   if (record.url) return record;

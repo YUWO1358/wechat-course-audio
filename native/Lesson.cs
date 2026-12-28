@@ -14,7 +14,7 @@ internal static partial class Program
 {
     // One browser port owns one recording. There is no standalone stop or
     // export action, and the browser cannot supply a window, path or note ID.
-    static object MonitorLesson(IntPtr window, string session, BinaryReader input, BinaryWriter output)
+    static object MonitorLesson(IntPtr window, string session, DateTime started, BinaryReader input, BinaryWriter output)
     {
         if (String.IsNullOrEmpty(session)) throw new Exception("无法辨认本节录音会话。");
         Reply(output, new { state = "recording" });
@@ -24,19 +24,76 @@ internal static partial class Program
             if (Audio.Check() != "recording" || session != Audio.Session)
                 throw new Exception("微信录音已中断或切换。");
         }
-        if (command.Result != "finish" || Recorder() != window)
-            throw new Exception("请保持原录音笔窗口打开且未最小化。");
+#if COURSE_DESKTOP
+        // Closing a lesson without export is only allowed on its owning
+        // desktop pipe. Never look up or read any note in this mode.
+        bool stopOnly = command.Result == "stopLesson";
+        // Only the desktop companion can attest that a checked, finished
+        // WAV exists. A browser finish must still produce a full summary.
+        bool copyOriginal = command.Result == "finishBackedText";
+        bool backed = copyOriginal || command.Result == "finishBacked";
+#else
+        bool stopOnly = false;
+        bool backed = false;
+        bool copyOriginal = false;
+#endif
+        if (!stopOnly && !backed && command.Result != "finish")
+            throw new Exception("未收到本节录音结束指令。");
+#if COURSE_DESKTOP
+        // Restore only our original window and only while the exact same
+        // WeType capture still owns the virtual input. Never launch a new
+        // recorder or target another recording to get out of a failed stop.
+        if (Recorder(true) == window && IsIconic(window))
+        {
+            if (Audio.Check() != "recording" || Audio.Session != session || Recorder(true) != window)
+                throw new Exception("录音笔或录音会话已切换，未操作窗口。");
+            ShowWindowAsync(window, 9);
+            var wait = Stopwatch.StartNew();
+            while (IsIconic(window) && wait.ElapsedMilliseconds < 2000) Thread.Sleep(80);
+            Thread.Sleep(300); // Let the original toolbar repaint.
+        }
+#endif
+        if (Recorder() != window || Audio.Check() != "recording" || Audio.Session != session)
+            throw new Exception("原录音笔窗口或录音会话已切换。");
         Point32 first = StopButton(window);
         // Keep only the accessibility IDs, never the text of any pre-existing
         // document. A summary must appear after ending this recording.
-        var previousIds = Documents(window).Select(d => d.GetRuntimeId()).ToArray();
+        int[][] previousIds = null;
+        if (!stopOnly)
+        {
+            // Failed document discovery must not keep the microphone open.
+            // A missing baseline precludes export, not a session-verified stop.
+            try { previousIds = Probe(() => Documents(window).Select(d => d.GetRuntimeId()).ToArray(), 1400); }
+            catch (Exception) { previousIds = null; }
+        }
         Thread.Sleep(160);
         if (!first.Equals(StopButton(window))) throw new Exception("录音控件位置已改变。");
         ClickRecorder(window, first, session);
         for (int i = 0; i < 30; i++)
         {
             Thread.Sleep(300);
-            if (Audio.Check() == "ready") return GeneratedNotes(window, previousIds);
+            if (Audio.Check() == "ready")
+            {
+#if COURSE_DESKTOP
+                if (stopOnly)
+                {
+                    if (Recorder() != window) throw new Exception("微信录音笔窗口已切换，未确认本节已结束。");
+                    return new { state = "stopped" };
+                }
+#endif
+                try
+                {
+                    if (previousIds == null || previousIds.Any(id => id == null || id.Length == 0))
+                        throw new Exception("未能核验原笔记面板，未读取摘要。");
+                    return GeneratedNotes(window, previousIds, backed, copyOriginal, started);
+                }
+                catch (Exception error)
+                {
+                    string message = error.Message.StartsWith("微信录音已结束，", StringComparison.Ordinal)
+                        ? error.Message : "微信录音已结束，" + error.Message;
+                    return new { state = "error", recordingStopped = true, message };
+                }
+            }
             if (Audio.Session != session) break;
         }
         throw new Exception("未能确认微信录音已结束。");
@@ -47,8 +104,8 @@ internal static partial class Program
         Rect32 rect;
         if (!GetClientRect(window, out rect) || rect.Right < 460 || rect.Bottom < 380
             || rect.Right > 7680 || rect.Bottom > 4320) throw new Exception("请检查录音笔窗口大小。");
-        var image = new Bitmap(sidebar ? Math.Min(540, rect.Right) : rect.Right,
-            sidebar ? Math.Min(440, rect.Bottom) : rect.Bottom, PixelFormat.Format32bppRgb);
+        var image = new Bitmap(sidebar ? Math.Min(800, rect.Right) : rect.Right,
+            sidebar ? Math.Min(600, rect.Bottom) : rect.Bottom, PixelFormat.Format32bppRgb);
         try
         {
             using (var g = Graphics.FromImage(image))
@@ -100,26 +157,14 @@ internal static partial class Program
     }
 
     // The newly created note must be selected directly below the teal header.
-    // Do not select any note or use the system clipboard.
+    // Never select a note for the user.
     static bool FirstSelected(IntPtr window, string expected = null)
     {
         using (var b = Capture(window, true))
         {
-            int left = 0, top = 0, width = 0;
-            for (int y = 5; y < b.Height / 2; y += 2)
-            {
-                int first = -1, last = -1, count = 0;
-                for (int x = 3; x < b.Width; x += 3)
-                {
-                    var c = b.GetPixel(x,y);
-                    if (c.G < 160 || c.B < 105 || c.G - c.R < 75) continue;
-                    if (first < 0) first = x;
-                    last = x;
-                    count++;
-                }
-                if (count > 34 && last-first > width) { left = first; top = y; width = last-first; }
-            }
-            if (width < 130) return false;
+            Rectangle header = RecorderHeader(b);
+            if (header.IsEmpty) return false;
+            int left = header.Left, top = header.Top, width = header.Width;
             int selected = 0, total = 0;
             for (int y = top + width * 49 / 100; y < Math.Min(b.Height, top + width * 67 / 100); y += 3)
             for (int x = left + 8; x < left + width - 8; x += 4)
@@ -137,8 +182,14 @@ internal static partial class Program
             if (box.Bottom > b.Height || box.Right > b.Width) return false;
             using (var crop = b.Clone(box, PixelFormat.Format32bppRgb))
             {
+#if COURSE_DESKTOP
+                return DesktopHeading(crop, expected);
+#else
                 return HeadingMatches(Recognize(crop, 2).Text, expected)
-                    || HeadingMatches(Recognize(crop, 1).Text, expected);
+                    || HeadingMatches(Recognize(crop, 1).Text, expected)
+                    || HeadingMatches(Recognize(crop, 3).Text, expected)
+                    || HeadingMatches(Recognize(crop, 4).Text, expected);
+#endif
             }
         }
     }
@@ -185,19 +236,36 @@ internal static partial class Program
         return text.Trim();
     }
 
-    static object GeneratedNotes(IntPtr window, int[][] previousIds)
+    static object GeneratedNotes(IntPtr window, int[][] previousIds, bool backed, bool copyOriginal, DateTime started)
     {
         var timer = Stopwatch.StartNew();
         string previous = "";
         int[] note = null;
-        int steady = 0;
-        while (timer.Elapsed.TotalSeconds < 720)
+        int steady = 0, transientFailures = 0;
+#if COURSE_DESKTOP
+        // A half-hour recording can still be generating after twelve
+        // minutes. Without a backup allow a longer wait for the full text.
+        int deadline = backed ? 720 : 1200;
+        int emptyFrames = 0, changes = 0;
+        bool generating = false;
+#else
+        const int deadline = 720;
+#endif
+        while (timer.Elapsed.TotalSeconds < deadline)
         {
+#if COURSE_DESKTOP
+            // Leave the full document alone while the native toolbar still
+            // identifies an unfinished preview. No polling of its changing text.
+            Thread.Sleep(generating ? 4200 : 1100);
+#else
             Thread.Sleep(1100);
+#endif
             if (Recorder() != window || Audio.Check() != "ready") throw new Exception("录音笔窗口或设备已切换。");
             if (!FirstSelected(window))
             {
-                if (timer.Elapsed.TotalSeconds < 6) continue;
+                // The first row may mount after the spinner on long lessons.
+                // Never move the selection or accept a different document.
+                if (note == null && timer.Elapsed.TotalSeconds < 20) continue;
                 throw new Exception("无法确认选中了刚刚结束的笔记，未读取内容。");
             }
             string text;
@@ -207,18 +275,77 @@ internal static partial class Program
                 var docs = Documents(window);
                 if (docs.Length != 1)
                 {
+#if COURSE_DESKTOP
+                    // The WebView can disappear for a few frames before the
+                    // finished note mounts. Never accept an ambiguous panel.
+                    if (docs.Length == 0 && note != null && backed && copyOriginal && ++emptyFrames <= 4)
+                    {
+                        steady = 0;
+                        previous = "";
+                        generating = false;
+                        continue;
+                    }
+#endif
                     if (note != null || docs.Length > 1) throw new Exception("笔记面板发生变化，已停止导出。");
                     continue;
                 }
                 var id = docs[0].GetRuntimeId();
-                if (id == null || previousIds.Any(old => id.SequenceEqual(old))) continue;
-                if (note != null && !note.SequenceEqual(id)) throw new Exception("当前笔记已切换。");
+                if (id == null || id.Length == 0 || previousIds.Any(old => id.SequenceEqual(old)))
+                {
+                    if (note != null) throw new Exception("当前笔记已切换。");
+                    continue;
+                }
+                bool changed = note != null && !note.SequenceEqual(id);
+#if COURSE_DESKTOP
+                emptyFrames = 0;
+                if (changed)
+                {
+                    // Accept only the newly generated replacement for this
+                    // specific first row. Never navigate to a different row.
+                    if (!backed || !copyOriginal || changes >= 2 || !FirstNoteTime(window, started))
+                        throw new Exception("当前笔记已切换。");
+                    steady = 0;
+                    previous = "";
+                }
+#else
+                if (changed) throw new Exception("当前笔记已切换。");
+#endif
                 title = docs[0].CurrentName;
-                if (note == null && (String.IsNullOrWhiteSpace(title) || !FirstSelected(window, title))) continue;
+                if (note == null || changed)
+                {
+                    if (String.IsNullOrWhiteSpace(title) || !FirstSelected(window, title))
+                    {
+#if COURSE_DESKTOP
+                        // While the row is being repainted do not repeatedly
+                        // read a provisional heading at the final-note cadence.
+                        generating = backed && copyOriginal;
+#endif
+                        continue;
+                    }
+                }
+#if COURSE_DESKTOP
+                if (changed) changes++;
+#endif
                 note = id;
+#if COURSE_DESKTOP
+                generating = backed && copyOriginal && !FinalSummaryToolbar(window);
+                if (generating)
+                {
+                    previous = "";
+                    steady = 0;
+                    continue;
+                }
+#endif
                 text = SummaryText(docs[0]);
+                transientFailures = 0;
             }
-            catch (COMException) { throw new Exception("微信笔记面板已关闭，请手动补存。"); }
+            catch (COMException)
+            {
+                steady = 0;
+                previous = "";
+                if (++transientFailures <= 3) continue;
+                throw new Exception("微信笔记面板未响应，请在录音笔核对后手动补存。");
+            }
             if (text.Length < 16 || Regex.IsMatch(text, "正在生成|总结全文中|正在总结|生成中|生成失败|内容过短|内容太短|暂无法生成|重新生成摘要中"))
             {
                 steady = 0;
@@ -228,8 +355,51 @@ internal static partial class Program
             steady = text == previous ? steady + 1 : 0;
             previous = text;
             if (steady >= 4 && FirstSelected(window, title) && Recorder() == window)
+            {
+#if COURSE_DESKTOP
+                if (backed && copyOriginal && !FinalSummaryToolbar(window)) continue;
+                if (changes != 0 && !FirstNoteTime(window, started)) throw new Exception("本次录音时间无法确认。");
+                string transcript = "";
+                if (backed && copyOriginal)
+                {
+                    try { transcript = ExportOriginal(window, note, title, text); }
+                    // The WAV and verified summary are independently useful.
+                    catch (Exception) { transcript = ""; }
+                }
+                return new { state = "notes", summary = text, transcript };
+#else
                 return new { state = "notes", summary = text, transcript = "" };
+#endif
+            }
         }
+#if COURSE_DESKTOP
+        // No note text is returned here. Verify the same window, a stopped
+        // session and a fresh, stable first-row document before handing back
+        // a distinct receipt. Never treat an OCR or pipe error as a timeout.
+        if (backed && UnfinishedDocument(window, previousIds, note))
+            return new { state = "pendingSummary" };
+        throw new Exception("微信录音已结束，未取得完整的微信摘要。请在录音笔核对本段。");
+#else
         throw new Exception("未取得完整的微信摘要，请在录音笔查看生成状态。");
+#endif
     }
+
+#if COURSE_DESKTOP
+
+    static bool UnfinishedDocument(IntPtr window, int[][] previousIds, int[] expected)
+    {
+        for (int i = 0; i < 2; i++)
+        {
+            if (i > 0) Thread.Sleep(450);
+            if (Recorder() != window || Audio.Check() != "ready" || !FirstSelected(window)) return false;
+            var docs = Documents(window);
+            if (docs.Length != 1) return false;
+            var id = docs[0].GetRuntimeId();
+            if (id == null || id.Length == 0 || previousIds.Any(old => old != null && id.SequenceEqual(old)) ||
+                (expected != null && !expected.SequenceEqual(id))) return false;
+            expected = id;
+        }
+        return Recorder() == window && Audio.Check() == "ready" && FirstSelected(window);
+    }
+#endif
 }

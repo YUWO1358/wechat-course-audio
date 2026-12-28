@@ -1,12 +1,53 @@
-# 课程音频转送
+# 课程音频转送 · CourseDesk
+
+我上了一门全是知识点的课，实在无心好好复习，于是做了这个工具。
+
+有几节课我没去听，偏偏老师上课时会在书上圈重点。复习时翻到一道例题，我只想知道老师讲过没有、当时怎么讲的。为找这几分钟，把三个多小时的回放从头拖到尾，实在太费劲了。
+
+现在我把课堂录音转成带时间的文字。拿短片里的课来说，搜「定位误差」，十讲里找到了 21 段相关讲解。点一句原文，就能回到第 44 分钟，听老师讲那道例题。把这些讲解和课本上的图、公式对起来，就有了一份针对这门课的复习笔记。
+
+**[下载 Windows 桌面版](https://github.com/YUWO1358/wechat-course-audio/releases/download/v0.4.0-preview.18/wechat-course-audio-desktop-v0.4.0-preview.18-windows-x64.zip)** · [两分钟实录](https://github.com/YUWO1358/wechat-course-audio/releases/download/v0.4.0-preview.18/CourseDesk-intro-zh.mp4) · [桌面版使用说明](desktop/README.md) · [全部下载与校验](https://github.com/YUWO1358/wechat-course-audio/releases/tag/v0.4.0-preview.18) · [浏览器扩展 v0.3.8](#extension)
+
+[![两分钟实录，看看怎样从三个多小时的回放里找到老师讲过的重点](docs/coursedesk-intro-v0.4.jpg)](https://github.com/YUWO1358/wechat-course-audio/releases/download/v0.4.0-preview.18/CourseDesk-intro-zh.mp4)
+
+## 桌面预览版 v0.4.0-preview.18
+
+适用于 Windows 10 / 11 x64。下列两个安装包任选一个。完整解压到固定目录，打开 `CourseDesk.exe`。第一次使用可先打开同目录的「开始使用.html」。
+
+| 想怎么用 | 下载哪个包 |
+| --- | --- |
+| 先试微信转写，或进程序后再下载本地模型 | [桌面版](https://github.com/YUWO1358/wechat-course-audio/releases/download/v0.4.0-preview.18/wechat-course-audio-desktop-v0.4.0-preview.18-windows-x64.zip) |
+| 希望一次备好程序、本地模型和入门实录 | [离线整包](https://github.com/YUWO1358/wechat-course-audio/releases/download/v0.4.0-preview.18/CourseDesk-v0.4.0-preview.18-windows-x64-offline.zip)。在「下载与 AI 配置」选择「导入离线包」，选中包内的模型 ZIP，无需另行解压模型。 |
+
+已有桌面版可[单独下载本地模型](https://github.com/YUWO1358/wechat-course-audio/releases/download/v0.4.0-preview.18/CourseDesk-Qwen3-ASR-0.6B-int8-v1.zip)。想先看看怎么用，可以[下载图文入门包](https://github.com/YUWO1358/wechat-course-audio/releases/download/v0.4.0-preview.18/CourseDesk-quickstart-zh.zip)，解压后打开「下载与使用.html」，看实录、试做教材示例或复制提示词。
+
+### 从录课到复习
+
+1. **整理一门课**　在内置浏览器登录，点「识别课程 → 整理这门课」，核对缺少录音的课次和顺序。可选微信转写、微信优先并本地补稿。同济回放还支持独立本地转写，无需微信和虚拟声卡。
+2. **已有录音，直接补稿**　在「课程库」选择一讲或整门课，对笔记库里能匹配到课次的 WAV 补齐原文。可后台批量处理，暂停后按段续转，保留原音和已有微信材料。
+3. **对照课本复习**　在笔记库跨课搜索，点原文按段回听，可调到 1.5 倍。要把笔记整理成带目录的 PDF 或能按题回听的网页，可用[复习教材提示词](desktop/README.md#导出资料与复习教材)让有权读取本机资料的 AI 先做一节样章。
+
+[入门实录（4 分 23 秒，无旁白）](https://github.com/YUWO1358/wechat-course-audio/releases/download/v0.4.0-preview.18/CourseDesk-guide-zh.mp4) · [中文字幕](https://github.com/YUWO1358/wechat-course-audio/releases/download/v0.4.0-preview.18/CourseDesk-guide-zh.srt) · [32 项完整 AI 提示词](https://github.com/YUWO1358/wechat-course-audio/releases/download/v0.4.0-preview.18/CourseDesk-AI-prompts-zh.txt) · [两分钟短片与随片提示词](https://github.com/YUWO1358/wechat-course-audio/releases/download/v0.4.0-preview.18/CourseDesk-intro-prompts-zh.zip)
+
+## 连接自己的 AI
+
+工作台提供 [MCP 本机接口](desktop/README.md#用本机-mcp-控制工作台)，让 AI 查询课程、录音进度和导出记录。打开「下载与 AI 配置 → 连接我的 AI」，选好客户端，按提示生成带本机路径的配置。默认只读。需要 AI 操作工作台时，再由本人开启「查询与控制」。
+
+**DeepSeek Harness 的桌宠适配还在尝试和持续更新中。** 短片里让桌宠接着看 B 站和 YouTube 视频的指令是使用示例。实际执行需要另行接入并授权相应的视频工具，跨站自动观看仍在联调。
+
+<a id="extension"></a>
+
+## 浏览器扩展 v0.3.8（稳定版）
+
+以下下载、安装和使用步骤适用于浏览器扩展。扩展与桌面版可分别使用，请勿同时启动两边的录音任务。
 
 Windows 上的 Chrome / Edge 扩展，把课程标签页的声音送到虚拟声卡，供微信输入法 AI 录音笔转写。默认静音录课，也可以边录边听。
 
-**[下载 v0.3.8 Windows 完整包](https://github.com/JUSTIN22789/wechat-course-audio/releases/download/v0.3.8/wechat-course-audio-v0.3.8-windows.zip)** · [基础教程（v0.3.7，4 分 10 秒）](https://github.com/JUSTIN22789/wechat-course-audio/releases/download/v0.3.8/wechat-course-audio-v0.3.7-guide-zh.mp4) · [字幕](https://github.com/JUSTIN22789/wechat-course-audio/releases/download/v0.3.8/wechat-course-audio-v0.3.7-guide-zh.srt) · [所有版本](https://github.com/JUSTIN22789/wechat-course-audio/releases) · [反馈问题](https://github.com/JUSTIN22789/wechat-course-audio/issues)
+**[下载 v0.3.8 Windows 完整包](https://github.com/YUWO1358/wechat-course-audio/releases/download/v0.3.8/wechat-course-audio-v0.3.8-windows.zip)** · [基础教程（v0.3.7，4 分 10 秒）](https://github.com/YUWO1358/wechat-course-audio/releases/download/v0.3.8/wechat-course-audio-v0.3.7-guide-zh.mp4) · [字幕](https://github.com/YUWO1358/wechat-course-audio/releases/download/v0.3.8/wechat-course-audio-v0.3.7-guide-zh.srt) · [所有版本](https://github.com/YUWO1358/wechat-course-audio/releases) · [反馈问题](https://github.com/YUWO1358/wechat-course-audio/issues)
 
 个人独立开发项目，与腾讯、微信、同济大学、哔哩哔哩及 VB-Audio 无官方隶属或合作关系。
 
-[![下载新手教程，学习怎样静音连播并逐节保存笔记](https://raw.githubusercontent.com/JUSTIN22789/wechat-course-audio/v0.3.8/docs/guide-v0.3.7.jpg)](https://github.com/JUSTIN22789/wechat-course-audio/releases/download/v0.3.8/wechat-course-audio-v0.3.7-guide-zh.mp4)
+[![下载新手教程，学习怎样静音连播并逐节保存笔记](docs/guide-v0.3.7.jpg)](https://github.com/YUWO1358/wechat-course-audio/releases/download/v0.3.8/wechat-course-audio-v0.3.7-guide-zh.mp4)
 
 **第一次安装** 请从[安装步骤](#安装)开始，下载文件名以 `-windows.zip` 结尾的完整包。自动录音需要 VB-CABLE、微信输入法和本机助手。先试录一小段，在微信里核对转写内容后再开始长课连播。
 
@@ -141,4 +182,4 @@ npm run package
 
 ## 版权
 
-Copyright © 2026 [JUSTIN22789](https://github.com/JUSTIN22789)。本项目公开源码，采用自定义的[个人非商业使用许可](LICENSE)。允许个人学习、在本人设备上安装、自用及本地修改。未经书面许可，不得商用、修改后发布或再分发。分享时请发送官方仓库或发布页链接。GitHub 平台条款及法律保留的权利不受影响。
+Copyright © 2026 [YUWO1358](https://github.com/YUWO1358)。本项目公开源码，采用自定义的[个人非商业使用许可](LICENSE)。允许个人学习、在本人设备上安装、自用及本地修改。未经书面许可，不得商用、修改后发布或再分发。分享时请发送官方仓库或发布页链接。GitHub 平台条款及法律保留的权利不受影响。

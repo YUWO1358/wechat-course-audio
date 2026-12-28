@@ -39,6 +39,72 @@ internal static class Audio
         return Inspect(false, speakers).State;
     }
 
+    // Query active sessions on ALL inputs. The Windows default, the recorder
+    // window and the lifetime of the desktop pipe are not evidence of silence.
+    // No stream is opened here, and no process names leave the helper.
+    public static string WeTypeInput()
+    {
+        try
+        {
+            using (var scope = new ComScope())
+            {
+                var devices = scope.Keep((IMMDeviceEnumerator)new MMDeviceEnumerator());
+                var inputs = scope.Keep(devices.EnumAudioEndpoints(Capture, DeviceActive));
+                int count = inputs.GetCount();
+                if (count < 1) return "unknown";
+                bool cable = false;
+                for (int i = 0; i < count; i++)
+                {
+                    var input = scope.Keep(inputs.Item(i));
+                    if (WeTypeSession(input, scope) == null) continue;
+                    if (!Named(Description(input, scope), CableMic)) return "other";
+                    cable = true;
+                }
+                return cable ? "cable" : "idle";
+            }
+        }
+        catch { return "unknown"; }
+    }
+
+    public const string InputHeld = "已暂缓恢复默认麦克风。请先确认微信录音笔已停止，再点「恢复设备」。";
+
+    // Even a successful stop acknowledgement must agree with Core Audio.
+    // A failed observation latches for this whole restore, including the
+    // communications role. A later manual retry creates a fresh guard.
+    internal sealed class InputGuard
+    {
+        readonly Func<string> observe;
+        readonly Action<int> delay;
+        bool verified;
+        internal bool Held { get; private set; }
+
+        internal InputGuard(bool permitted, Func<string> read, Action<int> wait)
+        {
+            Held = !permitted;
+            observe = read;
+            delay = wait;
+        }
+
+        internal bool Allow()
+        {
+            if (Held) return false;
+            Held = true;
+            try
+            {
+                if (!verified)
+                {
+                    if (observe() != "idle") return false;
+                    delay(300);
+                }
+                if (observe() != "idle") return false;
+                verified = true;
+                Held = false;
+                return true;
+            }
+            catch { return false; }
+        }
+    }
+
     static Targets Inspect(bool strict, bool speakers)
     {
         try { return CheckOnce(strict, speakers); }
@@ -213,6 +279,31 @@ internal static class Audio
         }
     }
 
+#if COURSE_DESKTOP
+    // WebView2 plays through the Windows defaults. Compare endpoint IDs, not
+    // the user-editable friendly names, including the communications roles.
+    public static string DesktopRoute()
+    {
+        using (var scope = new ComScope())
+        {
+            var devices = scope.Keep((IMMDeviceEnumerator)new MMDeviceEnumerator());
+            var ids = new string[2];
+            foreach (int flow in new[] { Render, Capture })
+            {
+                var device = scope.Keep(devices.GetDefaultAudioEndpoint(flow, 0));
+                var description = Description(device, scope);
+                ids[flow] = device.GetId();
+                if (String.IsNullOrEmpty(ids[flow])
+                    || !(flow == Capture ? Named(description, CableMic)
+                        : Named(description, PreferredSpeaker) || Named(description, StandardSpeaker))
+                    || Current(devices, flow, 1) != ids[flow] || Current(devices, flow, 2) != ids[flow])
+                    throw new AudioError("Windows 默认设备已离开虚拟线，请检查声音设置。");
+            }
+            return String.Join("\n", ids);
+        }
+    }
+#endif
+
     public static object Defaults()
     {
         using (var scope = new ComScope())
@@ -235,7 +326,7 @@ internal static class Audio
         }
     }
 
-    sealed class Change
+    internal sealed class Change
     {
         public int Flow, Role;
         public string Before, Target;
@@ -286,7 +377,7 @@ internal static class Audio
             throw new AudioError("未能核验切换后的默认音频设备。");
     }
 
-    static void Restore(List<Change> changes, bool fromDisk)
+    static void Restore(List<Change> changes, bool fromDisk, bool permitInput = true)
     {
         using (var scope = new ComScope())
         {
@@ -294,12 +385,21 @@ internal static class Audio
             var policy = scope.Keep((IPolicyConfig)new PolicyConfigClient());
             var failed = new List<string>();
             var restored = new List<Change>();
+            var guard = new InputGuard(permitInput, WeTypeInput, Thread.Sleep);
+            bool held = false;
+            // Snapshot stores captures first, so release speakers first. A
+            // blocked microphone must not keep routing other apps into CABLE.
             foreach (var item in changes.AsEnumerable().Reverse())
             {
                 if (item.Before == item.Target) continue;
                 try
                 {
                     if (Current(devices, item.Flow, item.Role) != item.Target) continue;
+                    if (fromDisk && item.Flow == Capture && !guard.Allow())
+                    {
+                        held = true;
+                        continue;
+                    }
                     var endpoints = Endpoints(devices, scope, item.Flow);
                     var cable = endpoints.Find(d => d.Id == item.Target);
                     if (!endpoints.Any(d => d.Id == item.Before) || cable == null
@@ -311,6 +411,8 @@ internal static class Audio
                 }
                 catch { failed.Add((item.Flow == Capture ? "录音" : "播放") + "设备" + (item.Role + 1)); }
             }
+            if (held)
+                throw new AudioError(InputHeld + (failed.Count > 0 ? "还有设备尚未恢复，请核对声音设置。" : ""));
             if (failed.Count > 0 || restored.Any(c => Current(devices, c.Flow, c.Role) != c.Before)
                 || changes.Any(c => c.Before != c.Target && Current(devices, c.Flow, c.Role) == c.Target))
                 throw new AudioError("未能恢复 Windows 默认音频设备，请连接原设备并检查声音设置。" + String.Join("、", failed));
@@ -320,10 +422,31 @@ internal static class Audio
     static readonly string SnapshotPath = Path.Combine(Environment.GetFolderPath(
         Environment.SpecialFolder.LocalApplicationData), "WeChatCourseAudio", "audio-route.bin");
     static readonly byte[] Entropy = Encoding.UTF8.GetBytes("cn.tongji.course_audio/defaults/v1");
+    // Desktop and extension helpers share the same lease file. Older
+    // helpers must reject an unacknowledged desktop route, not silently
+    // ignore a new JSON flag and restore the physical input on startup.
+    const string DesktopSnapshot = "desktop-input-v2\n";
+
+    internal static string EncodeChanges(List<Change> changes)
+    {
+        string json = new JavaScriptSerializer().Serialize(changes);
+#if COURSE_DESKTOP
+        return DesktopSnapshot + json;
+#else
+        return json;
+#endif
+    }
+
+    internal static List<Change> DecodeChanges(string value, out bool requireConfirmation)
+    {
+        requireConfirmation = value.StartsWith(DesktopSnapshot, StringComparison.Ordinal);
+        if (requireConfirmation) value = value.Substring(DesktopSnapshot.Length);
+        return new JavaScriptSerializer().Deserialize<List<Change>>(value);
+    }
 
     static void Save(List<Change> changes)
     {
-        var data = Encoding.UTF8.GetBytes(new JavaScriptSerializer().Serialize(changes));
+        var data = Encoding.UTF8.GetBytes(EncodeChanges(changes));
         var encrypted = ProtectedData.Protect(data, Entropy, DataProtectionScope.CurrentUser);
         var directory = Directory.CreateDirectory(Path.GetDirectoryName(SnapshotPath));
         if ((directory.Attributes & FileAttributes.ReparsePoint) != 0) throw new AudioError("录音助手目录是链接，无法安全保存设备设置。");
@@ -340,18 +463,18 @@ internal static class Audio
         finally { if (File.Exists(temp)) File.Delete(temp); }
     }
 
-    static void RestoreSaved(List<Change> changes)
+    static void RestoreSaved(List<Change> changes, bool permitInput)
     {
         try
         {
-            Restore(changes, true);
+            Restore(changes, true, permitInput);
             File.Delete(SnapshotPath);
         }
         catch (AudioError) { throw; }
         catch { throw new AudioError("未能完成默认设备恢复，请检查 Windows 声音设置并重试。"); }
     }
 
-    static bool HasSnapshot()
+    internal static bool HasSnapshot()
     {
         try { File.GetAttributes(SnapshotPath); return true; }
         catch (FileNotFoundException) { return false; }
@@ -359,17 +482,18 @@ internal static class Audio
         catch { throw new AudioError("无法检查上次的默认音频设备记录，未更改设备。"); }
     }
 
-    public static void Recover()
+    public static void Recover(bool manual = false)
     {
         if (!HasSnapshot()) return;
         List<Change> changes;
+        bool requireConfirmation;
         try
         {
             var file = new FileInfo(SnapshotPath);
             if (file.Length > 32768 || ((file.Attributes | file.Directory.Attributes) & FileAttributes.ReparsePoint) != 0)
                 throw new InvalidDataException();
             var data = ProtectedData.Unprotect(File.ReadAllBytes(SnapshotPath), Entropy, DataProtectionScope.CurrentUser);
-            changes = new JavaScriptSerializer().Deserialize<List<Change>>(Encoding.UTF8.GetString(data));
+            changes = DecodeChanges(Encoding.UTF8.GetString(data), out requireConfirmation);
             if (changes.Count != 3 && changes.Count != 6) throw new InvalidDataException();
             for (int i = 0; i < changes.Count; i++)
             {
@@ -379,23 +503,26 @@ internal static class Audio
             }
         }
         catch { throw new AudioError("无法核验上次的默认音频设备记录，未更改设备。请检查 Windows 声音设置。"); }
-        RestoreSaved(changes);
+        // A lost desktop pipe leaves no proof of a stop. Keep the capture
+        // snapshot on disk until the user retries from the desktop settings.
+        RestoreSaved(changes, manual || !requireConfirmation);
     }
 
-    sealed class Lease : IDisposable
+    internal sealed class Lease : IDisposable
     {
         readonly List<Change> changes;
         bool closed;
+        internal bool PermitInput = true;
         public Lease(List<Change> items) { changes = items; }
         public void Dispose()
         {
             if (closed) return;
-            if (changes != null) RestoreSaved(changes);
+            if (changes != null) RestoreSaved(changes, PermitInput);
             closed = true;
         }
     }
 
-    public static IDisposable Route(bool speakers)
+    public static Lease Route(bool speakers)
     {
         Recover();
         var plan = Inspect(false, speakers);
@@ -413,6 +540,9 @@ internal static class Audio
                 lease = new Lease(changes);
                 Apply(devices, policy, changes);
                 if (Check() != "ready") throw new AudioError("微信录音状态已变化，已取消切换。");
+#if COURSE_DESKTOP
+                lease.PermitInput = false; // Only an explicit normal release can clear this.
+#endif
                 return lease;
             }
         }

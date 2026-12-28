@@ -28,10 +28,12 @@ export function tongjiCards(pick?: string | null, resolveOnly = false): Card[] |
     return [...item.querySelectorAll<HTMLElement>('.icon-img,[aria-label],img[alt]')].some((icon) =>
       visible(icon) && status.test([icon.title, icon.getAttribute('aria-label'), icon.getAttribute('alt')].join('')));
   };
-  const period = /^(\d{4}-\d{2}-\d{2})\s*第\s*(\d{1,2})(?:\s*[-–—至]\s*(\d{1,2}))?\s*节$/;
+  // Tongji occasionally displays a clock value in the period field, e.g.
+  // 2026-10-10第08:00:04. Keep that label intact, never infer a class period.
+  const period = /^(\d{4}-\d{2}-\d{2})\s*第\s*(?:(\d{1,2})(?:\s*[-–—至]\s*(\d{1,2}))?\s*节|((?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d))$/;
   function validPeriod(value: string): boolean {
     const parts = period.exec(value);
-    if (!parts || !Number(parts[2]) || (parts[3] && Number(parts[3]) < Number(parts[2]))) return false;
+    if (!parts || (!parts[4] && !Number(parts[2])) || (parts[3] && Number(parts[3]) < Number(parts[2]))) return false;
     const date = new Date(parts[1]);
     return Number.isFinite(date.getTime()) && date.toISOString().startsWith(parts[1]);
   }
@@ -47,6 +49,24 @@ export function tongjiCards(pick?: string | null, resolveOnly = false): Card[] |
     const item = target.closest('li, .catalogue-item');
     if (!item) return;
     const links = new Set<string>();
+    // Some course pages attach the numeric route fields to the card instead
+    // of a link. Never infer a lesson id from its date, index or another card.
+    const numbers = (key: string) => [...new Set([target, item].flatMap((n) =>
+      ['data-' + key, 'data-' + key.replace(/_/g, '-')].map(attr => n.getAttribute(attr)))
+      .filter((value): value is string => !!value))];
+    const sub = numbers('sub_id'), course = numbers('course_id'), tenant = numbers('tenant_code');
+    const field = (values: string[], name: string) => {
+      if (values.length) return values.length === 1 ? values[0] : '';
+      if (!sub.length || !location.href) return '';
+      const page = new URL(location.href);
+      if (page.pathname !== '/livingroom' || page.searchParams.getAll(name).length !== 1) return '';
+      return page.searchParams.get(name) || '';
+    };
+    const id = field(course, 'course_id'), code = field(tenant, 'tenant_code');
+    if (sub.length === 1 && [id, sub[0], code].every(v => /^\d{1,20}$/.test(v))) {
+      const params = new URLSearchParams({ course_id: id, sub_id: sub[0], tenant_code: code });
+      links.add(location.origin + '/livingroom?' + params);
+    }
     for (let node: HTMLElement | null = target; node; node = node.parentElement) {
       const click = node.getAttribute('onclick') ?? '';
       const literal = /^\s*window\.open\(\s*(['"])([^'"\\]+)\1\s*(?:,\s*['"]_blank['"]\s*)?\)\s*;?\s*$/.exec(click);
@@ -130,12 +150,12 @@ export function tongjiCards(pick?: string | null, resolveOnly = false): Card[] |
       });
     }
   } else {
-    const current = unique(document, '.header-info .course_name[title]');
-    const heading = current && parseHeading(current.title);
+    const current = unique(document, '.header-info .course_name');
+    const heading = current && (parseHeading(current.title || '') || parseHeading(current.innerText || ''));
     if (!heading) return [];
     for (const item of find(document, '.course-catalogue-wrapper .catalogue-item')) {
       const target = unique(item, 'p.catalogue_name');
-      const date = clean(target?.innerText ?? '');
+      const date = clean(target?.innerText || target?.title || '');
       if (!target || !validPeriod(date)) continue;
       const title = [heading.name, date].join(' ');
       if (unavailable(item)) {
@@ -192,4 +212,37 @@ export function tongjiCards(pick?: string | null, resolveOnly = false): Card[] |
     }
   }
   return candidates.map(({ card }) => card);
+}
+
+// Injected in the isolated world. Only the two carousel arrows are controls.
+// Use dates rather than node identity because Vue can reuse the same six nodes.
+export function carousel(url: string, direction?: 'left'|'right', expected?: string):
+    { signature: string; left: boolean; right: boolean } | null {
+  if (location.origin !== 'https://look.tongji.edu.cn' || location.pathname !== '/livingroom'
+    || location.href !== url) return null;
+  const visible = (node: HTMLElement) => !node.closest('[hidden],[inert],[aria-hidden="true"]')
+    && node.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })
+    && node.offsetWidth > 0 && node.offsetHeight > 0;
+  const roots = [...document.querySelectorAll<HTMLElement>('.course-catalogue-wrapper > .item-wrapper')].filter(visible);
+  if (roots.length !== 1) return null;
+  const root = roots[0];
+  const dates = [...root.querySelectorAll<HTMLElement>(':scope > .catalogue-item p.catalogue_name')]
+    .filter(visible).map((p) => (p.innerText || p.title || '').replace(/\s/g, ''))
+    .filter((date) => /^\d{4}-\d\d-\d\d第(?:\d{1,2}(?:[-–—至]\d{1,2})?节|(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d)$/.test(date));
+  // A placeholder or a malformed title must not disable the entire carousel.
+  if (!dates.length) return null;
+  const signature = dates.join('|');
+  const arrow = (side: 'left' | 'right') => {
+    const nodes = [...root.querySelectorAll<HTMLElement>(':scope > span.scroll_btn.' + side + '_btn')]
+      .filter((node) => visible(node) && !node.closest('a,button,.catalogue-item,[aria-disabled="true"],.disabled'));
+    return nodes.length === 1 ? nodes[0] : undefined;
+  };
+  const left = arrow('left');
+  const right = arrow('right');
+  if (direction) {
+    const control = direction === 'left' ? left : right;
+    if (signature !== expected || !control) return null;
+    control.click();
+  }
+  return { signature, left: !!left, right: !!right };
 }

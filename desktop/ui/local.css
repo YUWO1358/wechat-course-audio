@@ -1,0 +1,84 @@
+/* Course transcription and the in-app guide. */
+#firstRun { margin-top: 20px; }
+#firstRun .line, .captureSetup, #speechTask .line { flex-wrap: wrap; }
+#firstRun .line > div,.captureSetup > div,#speechTask .line > div { flex-basis: 210px; }
+.captureSetup select { min-width: 0; max-width: 100%; }
+.localTools,.transcriptPanel { padding-block: 15px; }
+.localCounts { color: var(--secondary); }
+#learning .includeOriginal { font-size: 13px; color: var(--secondary); padding-block: 12px; min-height: 45px; flex-wrap: nowrap; }
+#learning .includeOriginal input { flex: none; }
+.localShortcuts { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.speechActions,.transcriptForm,.modelActions,.searchPlayer,.promptButtons,.hubHeader,.hubTabs {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+}
+.speechActions,.transcriptForm,.modelActions { margin-top: 12px; }
+.speechActions select,.transcriptForm input { min-width: 130px; flex: 1; max-width: 100%; text-overflow: ellipsis; }
+.speechWords { border-top: 1px solid var(--line); margin-top: 15px; padding-top: 12px; }
+.speechWords summary { color: var(--blue); cursor: pointer; font-size: 13px; width: fit-content; }
+.speechWords textarea { margin: 12px 0 6px; display: block; width: 100%; resize: vertical; }
+.speechWords small { color: var(--muted); margin-right: 10px; }
+.transcriptPanel .studyTitle { padding-top: 0; }
+.transcriptForm input {
+  padding: 8px 13px; border: 1px solid var(--line-strong); border-radius: 11px; background: var(--field);
+}
+#learning .transcriptPanel .tip { margin: 10px 1px 0; }
+.searchPlayer { background: var(--paper); padding: 10px 14px; border-radius: 15px; margin-top: 14px; }
+.searchPlayer > div { flex: 1 0 100%; font-size: 13px; overflow-wrap: anywhere; }
+.searchPlayer audio { flex: 1; min-width: 145px; height: 38px; }
+.searchHits { max-height: min(48vh,410px); overflow: auto; margin-top: 12px; overscroll-behavior: contain; }
+.searchHits:empty { display: none; }
+.speechHit {
+  display: block; text-align: left; width: 100%; border-radius: 10px; white-space: normal;
+  overflow-wrap: anywhere; padding: 11px 12px; font-weight: 400; font-size: 14px; color: var(--ink); line-height: 1.7;
+}
+.speechHit + .speechHit { border-top: 1px solid var(--line); }
+.speechHit small { color: var(--blue); display: block; font-size: 12px; font-weight: 550; }
+.speechHit mark { border-radius: 3px; background: #ffe490; color: #512600; }
+#setupHub { width: min(710px,94vw); overflow: auto; max-height: 94vh; padding: 20px 24px 24px; }
+#setupHub .hubHeader { justify-content: space-between; margin-top: 0; }
+#hubTitle { font-size: 20px; }
+.hubTabs { flex-wrap: nowrap; gap: 4px; background: var(--control); margin-block: 15px 18px; padding: 4px; border-radius: 12px; }
+.hubTabs button { flex: 1; border-radius: 9px; color: var(--secondary); font-size: 14px; background: transparent; box-shadow: none; }
+.hubTabs button:hover:not([aria-pressed=true]) { background: var(--soft); }
+.hubTabs button[aria-pressed=true] { background: var(--selected); color: var(--ink); box-shadow: var(--shadow); font-weight: 600; }
+#setupHub h3 { font-size: 16px; margin: 18px 0 10px; font-weight: 620; }
+#setupHub .panel { background: var(--layer); margin-block: 14px; }
+#setupHub .hubSection > p,#setupHub .promptInfo { font-size: 13px; line-height: 1.65; }
+#setupHub .line + .line::before { left: 0; }
+#setupHub .hubAlert { font-size: 13px; color: var(--warning); margin: 10px 0; }
+#setupHub .hubAlert:empty { display: none; }
+#hub-downloads .line { min-height: 51px; padding-block: 8px; }
+#hub-downloads > input { margin-top: 13px; }
+.modelPanel { padding-block: 16px; }
+#setupHub .modelPanel h3 { margin-top: 0; }
+.modelPanel .line { border-top: 1px solid var(--line); margin-top: 15px; padding: 12px 0 0; min-height: 52px; }
+.modelPanel .line select { width: auto; margin: 0; }
+.modelPanel progress { width: 100%; height: 6px; margin-top: 12px; }
+.modelPanel [role=status] { color: var(--blue); font-variant-numeric: tabular-nums; }
+.modelState { margin-left: 12px; padding: 4px 8px; border-radius: 9px; background: var(--control); font-size: 12px; color: var(--secondary); }
+.modelState[data-ok=true] { color: var(--positive); }
+#setupHub .promptFields { display: grid; grid-template-columns: minmax(0,1.45fr) minmax(0,1fr); gap: 12px; }
+#setupHub .promptView label { margin: 0 0 12px; font-size: 13px; color: var(--secondary); min-width: 0; font-weight: 550; }
+#setupHub .promptView input,#setupHub .promptView select { font-weight: 400; height: 37px; color: var(--ink); }
+#setupHub .promptInfo { margin: 0 0 10px; }
+#setupHub .promptTotal { float: right; color: var(--muted); font-weight: 400; }
+#setupHub #promptText { display: block; height: clamp(125px,28vh,280px); line-height: 1.63; font-size: 13px; margin: 0; padding: 11px 14px; }
+#setupHub .promptButtons { margin: 14px 0 0; justify-content: flex-end; }
+.promptResult { color: var(--positive); font-size: 13px; margin-right: auto; }
+@media (max-width: 930px) {
+  #learning .line,#more .line { flex-wrap: wrap; }
+  #learning .line > div:not(.segments),#more .line > div:not(.segments) { flex-basis: 185px; }
+  #learning .studyStats b { font-size: 18px; }
+  #learning .studyStats div { padding-inline: 10px; }
+}
+@media (max-height: 720px) {
+  #firstRun { margin-top: 11px; }
+  #setupHub { padding-block: 13px 15px; }
+  .hubTabs { margin-block: 10px; }
+  #setupHub #promptText { height: 23vh; }
+}
+@media (max-width: 620px) {
+  .hubTabs,.hubSection .line { flex-wrap: wrap; }
+  #setupHub .promptFields { grid-template-columns: 1fr; gap: 0; }
+  .hubSection .line > div { flex-basis: 100%; }
+}

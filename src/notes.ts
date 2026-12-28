@@ -18,6 +18,8 @@ interface Part {
   from: number;
   to: number;
   final: boolean;
+  interrupted?: boolean;
+  standalone?: boolean;
 }
 
 const access = { mode: 'readwrite' } as const;
@@ -126,7 +128,21 @@ function lessonDate(title: string, fallback: string): { date: string; matched: s
   return { date: fallback, matched: '' };
 }
 
-function renderNote(note: LessonNote, part?: Part): { folder: string; stem: string; content: string } {
+export function lessonFile(note: Pick<LessonNote, 'course' | 'title' | 'started'>) {
+  const title = note.title.replace(/\s+/g, ' ').trim();
+  const course = note.course.replace(/\s+/g, ' ').trim();
+  const folder = segment(course, 60);
+  const started = new Intl.DateTimeFormat('sv-SE', {
+    timeZone: 'Asia/Shanghai', dateStyle: 'short', timeStyle: 'medium', hourCycle: 'h23',
+  }).format(note.started);
+  const { date, matched } = lessonDate(title, started.slice(0, 10));
+  const period = /第\s*(?:[\d一二三四五六七八九十百零]+(?:\s*[-–—~至]\s*\d+)?\s*[节讲]|(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d)/.exec(title)?.[0] ?? '';
+  const topic = segment(title.replace(matched, '').replace(period, '').trim() || course, 86);
+  const stem = [date, period.replace(/\s/g, '').replace(/[–—~至:]/g, '-').slice(0, 16), topic].filter(Boolean).join(' ');
+  return { folder, stem, title, course, date, started };
+}
+
+export function renderNote(note: LessonNote, part?: Part): { folder: string; stem: string; content: string } {
   const url = progressUrl(note?.url);
   if (!url || typeof note.course !== 'string' || typeof note.title !== 'string' || !note.title.trim()
     || !Number.isSafeInteger(note.started) || note.started <= 0 || !Number.isFinite(new Date(note.started).getTime())) {
@@ -137,23 +153,15 @@ function renderNote(note: LessonNote, part?: Part): { folder: string; stem: stri
   const transcript = clean(note.transcript);
   const summary = clean(note.summary);
   if (!transcript && !summary) throw new Error('摘要和转写原文不能同时为空。');
-  const title = note.title.replace(/\s+/g, ' ').trim();
-  const course = note.course.replace(/\s+/g, ' ').trim();
-  const folder = segment(course, 60);
-  const started = new Intl.DateTimeFormat('sv-SE', {
-    timeZone: 'Asia/Shanghai', dateStyle: 'short', timeStyle: 'medium', hourCycle: 'h23',
-  }).format(note.started);
-  const { date, matched } = lessonDate(title, started.slice(0, 10));
-  const period = /第\s*[\d一二三四五六七八九十百零]+(?:\s*[-–—~至]\s*\d+)?\s*[节讲]/.exec(title)?.[0] ?? '';
-  const topic = segment(title.replace(matched, '').replace(period, '').trim() || course, 86);
-  const stem = [date, period.replace(/\s/g, '').replace(/[–—~至]/g, '-').slice(0, 16), topic].filter(Boolean).join(' ');
-  const header = !part || part.index === 1 ? [
+  const { folder, stem, title, course, date, started } = lessonFile(note);
+  const header = !part || part.index === 1 || part.standalone ? [
     '# ' + markdown(title),
     `- 课程　${markdown(course)}\n- 课程日期　${date}\n- 录音开始　${started}（北京时间）\n- [打开课程回放](${url})`,
   ] : [];
   if (part) {
     const range = `${formatTime(part.from)} – ${formatTime(part.to)}`;
-    header.push(`## 第 ${part.index} 段 · 视频 ${range}${part.final ? '（最后一段）' : ''}`);
+    const mark = part.interrupted ? '（中断前，非整节）' : part.final ? '（最后一段）' : '';
+    header.push(`## 第 ${part.index} 段 · 视频 ${range}${mark}`);
   }
   const level = part ? '### ' : '## ';
   const content = [

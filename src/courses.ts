@@ -38,7 +38,10 @@ function youtubeCourse(page: URL, title: string): Course | null {
 }
 
 function bilibiliCourse(page: URL, title: string): Course | null {
-  const id = /^\/video\/(BV[A-Za-z0-9]{10}|av[1-9]\d*)\/?$/.exec(page.pathname)?.[1];
+  // Bilibili may prepend a language segment even when opened from its home page.
+  // Strip only a known locale. BV identifiers and the video route are case-sensitive.
+  const path = page.pathname.replace(/^\/(?:zh-(?:Hans|Hant|CN|TW|HK)|en(?:-US)?)\//i, '/');
+  const id = /^\/video\/(BV[A-Za-z0-9]{10}|av[1-9]\d*)\/?$/.exec(path)?.[1];
   if (!id || (id.startsWith('av') && !Number.isSafeInteger(Number(id.slice(2))))) return null;
   const params = page.searchParams;
   // The path and p must unambiguously identify a part without following a
@@ -102,10 +105,10 @@ export function scanTongji(): Course[] {
   const courses = new Map<string, Course>();
   // SPAs may render lesson tiles without href. An open player can still be
   // offered directly, even when its parent catalogue is not link-based.
-  const headings = [...document.querySelectorAll<HTMLElement>('.header-info .course_name[title]')].filter((node) =>
+  const headings = [...document.querySelectorAll<HTMLElement>('.header-info .course_name')].filter((node) =>
     !node.closest('[hidden], [aria-hidden="true"], [inert]')
       && node.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }));
-  const heading = headings.length === 1 && headings[0].getAttribute('title');
+  const heading = headings.length === 1 && (headings[0].getAttribute('title') || headings[0].textContent);
   if (document.querySelector('video, audio') || (heading && location.pathname === '/livingroom')) {
     const title = heading
       || document.querySelector('main h1, [class*="course-title"], [class*="lesson-title"], h1:not(#seoHeader)')?.textContent
@@ -139,4 +142,56 @@ export function scanTongji(): Course[] {
     if (courses.size >= 200) break;
   }
   return [...courses.values()];
+}
+
+// Injected into the active video page. Do not click anything or extract
+// media URLs. A Bilibili collection may contain unrelated videos.
+export function scanBiliParts(expected: string): Course[] {
+  if (location.href !== expected) return [];
+  // This function is serialized into a separate JS world. The page and the
+  // links in the part list need not use the same locale prefix.
+  const videoId = (path: string) => /^\/video\/(BV[A-Za-z0-9]{10}|av[1-9]\d*)\/?$/.exec(
+    path.replace(/^\/(?:zh-(?:Hans|Hant|CN|TW|HK)|en(?:-US)?)\//i, '/'))?.[1];
+  const id = videoId(location.pathname);
+  if (!id) return [];
+  const parts: Course[] = [];
+  // Modern multi-part videos use divs, not anchors. Their data-key is
+  // a content ID, not a part number. Require a full, consistent list.
+  const lists = document.querySelectorAll<HTMLElement>('.video-pod .video-pod__list.multip');
+  if (lists.length === 1) {
+    const list = lists[0];
+    const counter = list.closest('.video-pod')?.querySelector('.video-pod__header .amt')?.textContent ?? '';
+    const match = /(\d+)\s*\/\s*(\d+)/.exec(counter);
+    const current = Number(new URL(expected).searchParams.get('p') ?? 1);
+    const rows = [...list.querySelectorAll<HTMLElement>('.video-pod__item')];
+    if (!match || Number(match[1]) !== current || Number(match[2]) !== rows.length
+      || rows.length < 2 || rows.length > 300 || !list.checkVisibility({ checkVisibilityCSS: true })
+      || new Set(rows.map(row => row.dataset.key)).size !== rows.length) return [];
+    for (const [i, row] of rows.entries()) {
+      const title = (row.querySelector('.title-txt')?.textContent || row.querySelector('.title')?.getAttribute('title') || '')
+        .replace(/\s+/g, ' ').trim().slice(0, 160);
+      if (!title || !/^\d+$/.test(row.dataset.key ?? '') || row.classList.contains('active') !== (i + 1 === current)
+        || row.closest('[hidden],[inert],[aria-hidden="true"]')) return [];
+      const url = new URL('/video/' + id + '/', location.origin);
+      if (i) url.searchParams.set('p', String(i + 1));
+      parts.push({ title, url: url.href });
+    }
+    return parts;
+  }
+  if (lists.length) return [];
+  for (const link of document.querySelectorAll<HTMLAnchorElement>(
+    '#multi_page a[href], .video-pod a[href], .video-pod__list a[href], .multi-page a[href]')) {
+    if (parts.length >= 300) break;
+    if (!link.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })
+      || link.closest('[hidden],[inert],[aria-hidden="true"],[download]')) continue;
+    let page: URL;
+    try { page = new URL(link.href); } catch { continue; }
+    if (page.origin !== location.origin || page.username || page.password
+      || videoId(page.pathname) !== id
+      || page.searchParams.has('t') || page.searchParams.getAll('p').length > 1) continue;
+    const title = (link.querySelector('.part, .title, .title-txt')?.textContent || link.title || link.innerText || '')
+      .replace(/\s+/g, ' ').trim().slice(0, 160);
+    if (title) parts.push({ url: page.href, title });
+  }
+  return parts;
 }

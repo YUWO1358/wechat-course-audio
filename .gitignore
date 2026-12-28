@@ -1,5 +1,7 @@
 /node_modules/
 /dist/
+/desktop/bin/
+/desktop/obj/
 /.build-*/
 /tests/.run/
 /tests/__pycache__/

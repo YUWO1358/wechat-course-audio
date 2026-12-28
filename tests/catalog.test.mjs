@@ -69,6 +69,17 @@ test('连播预览只保留同班唯一回放链接，不带临时参数、母�
   assert.equal(page.writes, 0);
 });
 
+test('目录可按时间式课次识别本班唯一回放地址', async t => {
+  const page = fixture(t);
+  page.tab.url = first;
+  const label = name + ' 2026-10-10第08:00:04';
+  page.cards = [{kind:'catalogue', title:label, name, key:'key', resolved:second}];
+  const slots = await previewDirectory(7,'doc',first);
+  assert.equal(slots.length, 1);
+  assert.equal(slots[0].resolved, second);
+  assert.equal(slots[0].title, label);
+});
+
 test('独立注入只识别静态链接，忽略动态脚本，不触发点击或播放', () => {
   const visible = { offsetHeight: 10, offsetWidth: 20, checkVisibility: () => true, closest: () => null };
   function card(onclick) {

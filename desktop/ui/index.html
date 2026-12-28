@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; media-src 'self' blob:; object-src 'none'; frame-src 'none'; base-uri 'none'; connect-src 'none'; style-src 'self' 'unsafe-inline'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>课程音频转送</title>
+<meta name="color-scheme" content="light dark">
+<link rel="stylesheet" href="style.css?v=0.4.0.18">
+<link rel="stylesheet" href="local.css?v=0.4.0.18">
+<script type="module" src="app.js?v=0.4.0.18"></script>
+</head>
+<body>
+<svg class="sprites" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10 12 3l9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
+  <symbol id="i-forward" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+  <symbol id="i-reload" viewBox="0 0 24 24"><path d="M20 10a8 8 0 1 0-1 7M20 4v6h-6"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="m9 15 6-6m-5-2 2-2a5 5 0 0 1 7 7l-2 2m-3 3-2 2a5 5 0 0 1-7-7l2-2"/></symbol>
+  <symbol id="i-scan" viewBox="0 0 24 24"><path d="M3 9V5q0-2 2-2h4m6 0h4q2 0 2 2v4m0 6v4q0 2-2 2h-4m-6 0H5q-2 0-2-2v-4M3 12h18"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 19V5q0-1 1-1h5l2 3h9q1 0 1 1v11q0 1-1 1H4q-1 0-1-1ZM3 10h18"/></symbol>
+  <symbol id="i-library" viewBox="0 0 24 24"><path d="M4 4v16m5-16v16M14 5l4-1 4 15-4 1z"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2m-7 9v3"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><path d="m10 2-.6 2.3-2 .9-2.1-1.1-2.1 2.2 1 2.2-.9 2L1.5 11v2.7l2 .6.8 2-1 1.9 2.2 2.1 2.1-1 2 .8.6 2.1h3.6l.6-2.1 2-.8 2.1 1 2.2-2.1-1-2 .8-2 2-.5V11l-2-.6-.8-2 1-2.1-2.1-2.2-2.1 1.1-2-.9L14 2z"/><circle cx="12" cy="12.2" r="3.6"/></symbol>
+  <symbol id="i-auto" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"/></symbol>
+  <symbol id="i-light" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><path d="M12 1.6v2.1M12 20.3v2.1M1.6 12h2.1m16.6 0h2.1M4.6 4.6l1.5 1.5m11.8 11.8 1.5 1.5M4.6 19.4l1.5-1.5M17.9 6.1l1.5-1.5"/></symbol>
+  <symbol id="i-dark" viewBox="0 0 24 24"><path d="M20.9 14.2A9.2 9.2 0 0 1 9.8 3.1a9.3 9.3 0 1 0 11.1 11.1Z"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="m6 4 14 8-14 8z"/></symbol>
+  <symbol id="i-go" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></symbol>
+  <symbol id="i-school" viewBox="0 0 24 24"><path d="m2 8.1 10-5.4 10 5.4v.6H2z" fill="currentColor" stroke-width="1.25"/><path d="M4.8 11.5v5.7m4.8-5.7v5.7m4.8-5.7v5.7m4.8-5.7v5.7M2.2 20.5h19.6" stroke-width="2.1"/></symbol>
+  <symbol id="i-tv" viewBox="0 0 24 24"><rect x="2" y="6.7" width="20" height="14.2" rx="4"/><path d="m7 2 4.4 4.5M17 2l-4.4 4.5M8 12v3.3m8-3.3v3.3" stroke-width="2.3"/></symbol>
+  <symbol id="i-video" viewBox="0 0 24 24"><path d="M12 4c-3.1 0-6.4.1-8 .5C1.4 5.2 1 7 1 12s.4 6.8 3 7.5c1.6.4 4.9.5 8 .5s6.4-.1 8-.5c2.6-.7 3-2.5 3-7.5s-.4-6.8-3-7.5c-1.6-.4-4.9-.5-8-.5ZM10 8.3l6.3 3.7-6.3 3.7z" fill-rule="evenodd" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+  <symbol id="i-panel" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M10 4v16M6 9h1m-1 3h1"/></symbol>
+  <symbol id="i-muted" viewBox="0 0 24 24"><path d="M11 4 6 9H3v6h3l5 5zM16 9l6 6m0-6-6 6"/></symbol>
+  <symbol id="i-volume" viewBox="0 0 24 24"><path d="M11 4 6 9H3v6h3l5 5zM15 8a5 5 0 0 1 0 8m3-11a9 9 0 0 1 0 14"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v6m0 3h.01"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 2 4 5v6q0 7 8 11 8-4 8-11V5zM9 12l2 2 4-5"/></symbol>
+  <symbol id="i-enter" viewBox="0 0 24 24"><path d="M20 5v8H5m5-5-5 5 5 5"/></symbol>
+  <symbol id="i-waves" viewBox="0 0 24 24"><path d="M2 10v4m5-8v12m5-16v20m5-15v10m5-7v4"/></symbol>
+</svg>
+<aside aria-label="课程侧栏">
+  <div class="brand">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" aria-hidden="true">
+      <defs>
+        <linearGradient id="ink" x1=".15" y1="0" x2=".8" y2="1"><stop stop-color="#5bd5ff"/><stop offset=".49" stop-color="#1681ff"/><stop offset="1" stop-color="#5348ee"/></linearGradient>
+        <linearGradient id="glint" x1="0" y1="0" x2="0" y2="1"><stop stop-color="white" stop-opacity=".55"/><stop offset="1" stop-color="#c2daff" stop-opacity=".08"/></linearGradient>
+      </defs>
+      <rect x=".5" y=".5" width="31" height="31" rx="8.9" fill="url(#ink)" stroke="url(#glint)"/>
+      <path d="M6.6 14.1v3.8M11.3 9v14M16 5.9v20.2M20.7 11v10m4.7-7.8v5.6" stroke="white" stroke-width="2.45" stroke-linecap="round"/>
+    </svg>
+    <span>课程音频转送</span>
+  </div>
+  <div class="destinations">
+    <button id="home" title="工作台" aria-label="工作台" aria-current="page"><svg><use href="#i-home"/></svg><span>工作台</span></button>
+    <button id="coursesPage" title="课程库" aria-label="课程库"><svg><use href="#i-library"/></svg><span>课程库</span></button>
+    <button id="tasksPage" title="录制任务" aria-label="录制任务"><svg><use href="#i-waves"/></svg><span>录制任务</span></button>
+    <button id="page" hidden title="回到已打开的网页" aria-label="回到已打开的网页"><svg><use href="#i-video"/></svg><span>回到网页</span></button>
+    <button id="expand" title="展开课程库" aria-label="展开课程库"><svg><use href="#i-library"/></svg></button>
+  </div>
+  <label class="field search"><svg><use href="#i-search"/></svg><input id="search" type="search" placeholder="搜索课程或课次" aria-label="搜索课程或课次"></label>
+  <div class="libraryHead"><h2>课程库</h2><small id="count">0 节</small><button id="clear" hidden>取消勾选</button></div>
+  <div id="library" role="region" aria-label="课程库"></div>
+  <div class="tools">
+    <button id="open" title="笔记库" aria-label="笔记库"><svg><use href="#i-folder"/></svg><span>笔记库</span></button>
+    <button id="settings" title="设置" aria-label="设置"><svg><use href="#i-settings"/></svg><span>设置</span></button>
+  </div>
+</aside>
+<main>
+  <header>
+    <button id="fold" title="收起侧栏" aria-label="收起侧栏" aria-expanded="true"><svg><use href="#i-panel"/></svg></button>
+    <button id="return" hidden><svg><use href="#i-back"/></svg>返回</button>
+    <strong id="heading">工作台</strong>
+    <nav id="switcher" aria-label="切换平台" hidden></nav>
+    <label id="sound" title="仅控制内置网页声音。录音时自动转至虚拟声卡。">
+      <svg><use href="#i-muted"/></svg><span>静音浏览</span><input class="switch" role="switch" id="quiet" type="checkbox" aria-label="静音浏览" checked>
+    </label>
+    <span id="taskBadge" role="status" hidden></span>
+  </header>
+  <div id="webAddress" hidden></div>
+  <section id="stage">
+    <div id="landing" class="container">
+      <h1>打开课程</h1>
+      <div id="homeAddress">
+        <div id="addressBar">
+          <div class="history">
+            <button id="back" title="后退" aria-label="后退" disabled><svg><use href="#i-back"/></svg></button>
+            <button id="forward" title="前进" aria-label="前进" disabled><svg><use href="#i-forward"/></svg></button>
+            <button id="reload" title="刷新" aria-label="刷新" disabled><svg><use href="#i-reload"/></svg></button>
+          </div>
+          <form class="field" id="urlForm">
+            <svg><use href="#i-link"/></svg>
+            <input id="url" type="text" placeholder="粘贴同济、B 站或 YouTube 链接" autocomplete="off" spellcheck="false" aria-label="课程链接" maxlength="4096">
+            <button id="go" title="打开链接（回车）" aria-label="打开链接" type="submit"><svg><use href="#i-go"/></svg></button>
+          </form>
+          <button id="scan" class="primary" disabled><svg><use href="#i-scan"/></svg><span>识别课程</span></button>
+        </div>
+      </div>
+      <div class="platforms" aria-label="常用平台"></div>
+      <div id="firstRun" class="panel">
+        <div class="line">
+          <div><strong>从看课到复习</strong><p>登录并识别课程，选择微信或本地转写。已有录音可以直接补稿。</p></div>
+          <button id="quickPlan" class="secondary">选课整理</button>
+          <button id="openHub" class="primary" aria-haspopup="dialog">下载与 AI 配置</button>
+        </div>
+      </div>
+      <p id="welcome" class="tip" hidden>先在内置浏览器登录。打开同济首页可自动发现课程，其他平台请点「识别课程」。在课程库选课后，点「开始整理」。</p>
+      <div id="recent" hidden>
+        <button id="resume" hidden>
+          <i><svg><use href="#i-play"/></svg></i>
+          <span><small id="resumeContext">继续上次</small><b></b><progress id="resumeProgress" max="1" value="0" aria-label="上次播放进度"></progress></span>
+          <small id="resumeTime"></small>
+        </button>
+        <button id="resumeRecord" class="secondary"><svg><use href="#i-mic"/></svg>续录并保存</button>
+      </div>
+      <div class="panel" id="unfinished" hidden>
+        <div class="line">
+          <i class="tint-orange"><svg><use href="#i-clock"/></svg></i>
+          <div><strong id="unfinishedTitle"></strong><p id="unfinishedText"></p></div>
+          <button id="resumeQueue" class="secondary">恢复勾选</button>
+        </div>
+      </div>
+    </div>
+    <div id="setup" class="container">
+      <div id="appearance" hidden>
+        <h2>外观</h2>
+        <div class="panel">
+          <div class="line">
+            <i class="tint-slate"><svg><use href="#i-auto"/></svg></i>
+            <div><strong>外观模式</strong><p>仅调整工作台，网页沿用各网站设置。</p></div>
+            <div class="segments" role="radiogroup" aria-label="外观模式">
+              <label><input type="radio" name="appearance" value="system" checked><svg><use href="#i-auto"/></svg>跟随系统</label>
+              <label><input type="radio" name="appearance" value="light"><svg><use href="#i-light"/></svg>浅色</label>
+              <label><input type="radio" name="appearance" value="dark"><svg><use href="#i-dark"/></svg>深色</label>
+            </div>
+          </div>
+          <label class="line"><i class="tint-blue"><svg><use href="#i-panel"/></svg></i><div><strong>最小化到系统托盘</strong><p>最小化后保持工作台运行。双击托盘图标返回，关闭窗口仍会退出程序。</p></div><input type="checkbox" id="minimizeToTray" class="switch" role="switch"></label>
+        </div>
+        <h2>同济连接</h2>
+        <div class="panel" id="networkPanel">
+          <label class="line">
+            <i class="tint-blue"><svg><use href="#i-school"/></svg></i>
+            <div><strong>连接方式</strong><p id="networkHint">仅影响内置浏览器中的同济网站。</p></div>
+            <select id="networkMode" aria-label="同济连接方式">
+              <option value="system">跟随系统</option>
+              <option value="auto">自动切换</option>
+              <option value="campus">仅普通网卡直连</option>
+            </select>
+          </label>
+          <div class="line">
+            <i class="tint-slate"><svg><use href="#i-link"/></svg></i>
+            <div><strong>同济首页</strong><p id="networkResult" role="status">仅检查公开入口，不登录或播放课程。</p></div>
+            <button id="networkCheck" class="secondary">检测连接</button>
+            <button id="retrySchool" class="primary" hidden>重新打开</button>
+          </div>
+        </div>
+        <p class="tip" id="networkTip">连接方式只影响同济看课。登录页和其他平台沿用系统网络。连接失败时，可到「下载与 AI 配置 → 安装问题」查看排查步骤。</p>
+      </div>
+      <h2 id="setupHeading">录音准备</h2>
+      <div class="panel">
+        <div class="line" id="deviceLine">
+          <i class="tint-teal"><svg><use href="#i-mic"/></svg></i>
+          <div><strong>虚拟声卡</strong><p id="device" aria-live="polite">打开课程前可检查虚拟扬声器和麦克风</p></div>
+          <button id="verify" class="secondary">检查设备</button>
+        </div>
+        <div class="line">
+          <i class="tint-blue"><svg><use href="#i-folder"/></svg></i>
+          <div><strong>笔记库</strong><p id="folder">单次录音默认保存在微信，连播时需要选择文件夹</p></div>
+          <button id="choose" class="secondary">选择文件夹</button>
+        </div>
+        <div class="line" id="pendingLine" hidden>
+          <i class="tint-orange"><svg><use href="#i-folder"/></svg></i>
+          <div><strong id="pendingText"></strong><p>已在本机加密暂存，将在当前笔记库新建文件。</p></div>
+          <button id="retrySave" class="secondary">重新保存</button>
+        </div>
+        <label class="line">
+          <i class="tint-blue"><svg><use href="#i-folder"/></svg></i>
+          <div><strong>自动导出微信原文</strong><p>微信转写和微信优先模式会在核对本段录音后使用微信的复制按钮。原文会替换剪贴板内容，可能进入 Windows 剪贴板历史或同步。</p></div>
+          <input type="checkbox" id="copyOriginal" class="switch" role="switch" checked>
+        </label>
+      </div>
+      <p class="tip"><svg><use href="#i-shield"/></svg>微信录音会临时切换系统音频设备，请关闭其他声音。未确认微信停录时，默认麦克风会保留在虚拟线上。</p>
+      <div id="more" hidden>
+        <h2>连接 AI 客户端</h2>
+        <div class="panel">
+          <div class="line">
+            <i class="tint-blue"><svg><use href="#i-link"/></svg></i>
+            <div><strong>本机 MCP 客户端</strong><p>按当前程序位置生成配置，检查本机服务能否响应。</p></div>
+            <button id="settingsHub" class="secondary" aria-haspopup="dialog">下载与 AI 配置</button>
+            <button id="mcpSetupOpen" class="secondary" aria-haspopup="dialog">接入与自检</button>
+          </div>
+          <label class="line"><i class="tint-slate"><svg><use href="#i-shield"/></svg></i><div><strong>本机 MCP 控制</strong><p>允许本机助手核对课次、管理录音和本地转写。仅连接同目录的桌面版，关闭后仍可只读查询。</p></div><input type="checkbox" id="allowControl" class="switch" role="switch"></label>
+        </div>
+        <h2>播放与设备</h2>
+        <div class="panel">
+          <label class="line"><i class="tint-blue"><svg><use href="#i-school"/></svg></i><div><strong>自动发现同济课次</strong><p>打开同济首页时，识别个人课程卡片和可用回放，保留已有课次和进度。可随时点「取消识别」。</p></div><input type="checkbox" id="autoCourses" class="switch" role="switch" checked></label>
+          <label class="line"><i class="tint-violet"><svg><use href="#i-clock"/></svg></i><div><strong>从上次进度继续</strong><p>续听时回退 3 秒，关闭后从头播放。</p></div><input type="checkbox" id="continue" class="switch" role="switch" checked></label>
+          <label class="line"><i class="tint-teal"><svg><use href="#i-mic"/></svg></i><div><strong>单节默认存入笔记库</strong><p>开启后自动勾选「存入笔记库」。每次开始前仍可取消勾选。</p></div><input type="checkbox" id="singleDefault" class="switch" role="switch"></label>
+          <label class="line"><i class="tint-blue"><svg><use href="#i-folder"/></svg></i><div><strong>另存微信录音的音频</strong><p>存入笔记库时另存 WAV，约 115 MB/小时。摘要超时且录音、音频文件校验通过时，先标记待补并续播。请关闭其他有声应用。</p></div><input type="checkbox" id="archiveAudio" class="switch" role="switch"></label>
+          <label class="line"><i class="tint-blue"><svg><use href="#i-folder"/></svg></i><div><strong>分段保存笔记</strong><p>每段结束时暂停，等笔记写入后续播。同一节的各段保存在一篇笔记里。</p></div>
+            <select id="interval" aria-label="分段保存间隔"><option value="30">30 分钟</option><option value="45">45 分钟</option><option value="60">60 分钟</option><option value="120">120 分钟</option></select>
+          </label>
+          <div class="line"><i class="tint-green"><svg><use href="#i-waves"/></svg></i><div><strong>微信 AI 录音笔</strong><p>请先打开录音笔。仅检查开始录音按钮，不会录音。</p></div><button id="inspect" class="secondary">检查窗口</button></div>
+          <div class="line"><i class="tint-orange"><svg><use href="#i-volume"/></svg></i><div><strong>恢复声音设备</strong><p>先在微信录音笔确认录音已结束，再恢复日常麦克风。</p></div><button id="recover" class="secondary">恢复设备</button></div>
+        </div>
+        <h2>录音与补存</h2>
+        <div class="panel">
+          <div class="line" id="historyLine" hidden>
+            <i class="tint-blue"><svg><use href="#i-clock"/></svg></i>
+            <div><strong id="historyTitle"></strong><p id="historyText"></p></div>
+            <button id="repeatPart" class="secondary" hidden></button>
+          </div>
+          <div class="line">
+            <i class="tint-teal"><svg><use href="#i-folder"/></svg></i>
+            <div><strong>补存微信笔记</strong><p>微信里已有摘要时，可以复制到对应课次，单独保存一份 Markdown。</p></div>
+            <button id="manualNote" class="secondary">选择课次</button>
+          </div>
+        </div>
+        <h2>关于桌面版</h2>
+        <div class="panel">
+          <div class="line"><div><strong>课程音频转送 <small id="version"></small></strong><p>登录状态和课程进度保存在本机，与浏览器扩展分开。请只录制获准使用的内容。</p></div></div>
+        </div>
+      </div>
+    </div>
+    <div id="learning" class="container" hidden></div>
+    <div id="webState" hidden>
+      <div class="indicator" aria-hidden="true"><svg><use href="#i-alert"/></svg></div>
+      <h2 id="webTitle" role="status"></h2>
+      <p id="webMessage"></p>
+      <div class="recovery">
+        <button id="waitLonger" class="primary" hidden>再等 30 秒</button>
+        <button id="cancelPage" class="secondary">停止加载 <kbd>Esc</kbd></button>
+        <button id="retry" class="primary" hidden><svg><use href="#i-reload"/></svg>重新加载</button>
+        <button id="networkSettings" class="secondary" hidden>同济连接设置</button>
+        <button id="toHome">返回工作台</button>
+      </div>
+    </div>
+  </section>
+  <div id="notice" role="status" hidden>
+    <svg><use href="#i-check"/></svg><span></span>
+    <button id="organizeScan" class="primary" hidden>整理这门课</button>
+    <button id="addCollection" class="primary" hidden>加入合集</button>
+    <button id="dismiss" title="关闭提示" aria-label="关闭提示"><svg><use href="#i-close"/></svg></button>
+  </div>
+  <footer hidden>
+    <div id="now"><strong id="title">等待选择课程</strong><p id="detail">单次录音默认只保存在微信</p><progress id="time" max="1" value="0" aria-label="本节播放进度" hidden></progress></div>
+    <div id="actions">
+      <label id="saveLabel"><input id="save" type="checkbox">存入笔记库</label>
+      <button id="play" class="secondary"><svg><use href="#i-play"/></svg><span>只播放</span></button>
+      <button id="dual" class="secondary" hidden title="两节同时录成独立 WAV，不调用微信">双路存音频</button>
+      <button id="record" class="primary"><svg><use href="#i-mic"/></svg><span>播放并录音</span></button>
+    </div>
+    <button id="viewTask" class="secondary" hidden>任务详情</button>
+    <button id="pauseTask" class="secondary" hidden>暂停</button>
+    <button id="stop" hidden><svg><use href="#i-stop"/></svg><span>结束任务</span></button>
+  </footer>
+</main>
+<dialog id="setupHub" aria-labelledby="hubTitle"></dialog>
+<dialog id="mcpSetup" aria-labelledby="mcpTitle">
+  <div class="mcpHeader">
+    <h2 id="mcpTitle">连接 MCP 客户端</h2>
+    <button id="mcpClose" aria-label="关闭接入设置"><svg><use href="#i-close"/></svg></button>
+  </div>
+  <div class="mcpOptions">
+    <label>配置方式
+      <select id="mcpFormat">
+        <option value="powershell">Codex · PowerShell</option>
+        <option value="toml">Codex · config.toml</option>
+        <option value="json">通用 JSON · mcpServers</option>
+        <option value="manual">手动填写 · stdio</option>
+      </select>
+    </label>
+    <label>客户端权限
+      <select id="mcpMode">
+        <option value="control">查询与录课控制</option>
+        <option value="read">只读查询</option>
+      </select>
+    </label>
+  </div>
+  <p id="mcpPermission"></p>
+  <p id="mcpHelp"></p>
+  <textarea readonly spellcheck="false" aria-label="本机 MCP 配置" id="mcpConfig" rows="3"></textarea>
+  <p id="mcpArgument" hidden></p>
+  <div class="mcpButtons">
+    <button id="mcpTest" class="secondary">测试本机服务</button>
+    <button id="mcpCopy" class="primary">复制命令</button>
+  </div>
+  <p id="mcpResult" role="status"></p>
+  <div class="mcpExample">
+    <strong>重新连接后试一试</strong>
+    <button id="mcpCopyTry">复制提问</button>
+  </div>
+  <textarea readonly aria-label="客户端试用提问" id="mcpTry" rows="2"></textarea>
+</dialog>
+<dialog id="dualConfirm" aria-labelledby="dualTitle">
+  <h2 id="dualTitle">同时录两节课</h2>
+  <p id="dualFirst"></p>
+  <p id="dualSecond"></p>
+  <p>两节从头静音播放，分别保存为 WAV。此模式不调用微信，不生成摘要，不改变续听进度。需要微信笔记时，请用「连播并录音」。</p>
+  <p id="dualPath"></p>
+  <div><button id="dualCancel">取消</button><button id="dualStart" class="primary">开始双路录音</button></div>
+</dialog>
+<dialog id="pasteNote" aria-labelledby="pasteTitle">
+  <h2 id="pasteTitle">补存微信笔记</h2>
+  <label>选择课次<select id="noteLesson"></select></label>
+  <label>微信摘要<textarea id="noteBody" maxlength="130000" rows="7" placeholder="粘贴你已核对的这节课摘要"></textarea></label>
+  <label id="noteEndLabel" hidden>同时更正续听进度（可选）
+    <input id="noteEnd" type="text" maxlength="12" autocomplete="off" spellcheck="false" placeholder="分:秒 或 时:分:秒">
+    <small id="noteEndHint"></small>
+  </label>
+  <p id="pasteTarget"></p>
+  <p id="pasteError" role="alert" hidden></p>
+  <div><button id="discardNote">取消</button><button id="saveNote" class="primary">另存为笔记</button></div>
+</dialog>
+</body>
+</html>

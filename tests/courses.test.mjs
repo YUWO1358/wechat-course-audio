@@ -5,7 +5,7 @@ import { parseCourse, scanTongji } from '../dist/courses.js';
 import {
   pausePrepared, playerPosition, playLesson, prepareLesson, RECORDING_SEGMENT_MS, sameLesson, seekPrepared, verifyPlayer,
 } from '../dist/playback.js';
-import { pausePage, watchProgress } from '../dist/tracking.js';
+import { locatePlayers, pausePage, watchProgress } from '../dist/tracking.js';
 
 const site = 'https://look.tongji.edu.cn';
 const lesson = `${site}/livingroom?course_id=112&sub_id=445&tenant_code=222`;
@@ -15,6 +15,32 @@ const watch = `https://www.youtube.com/watch?v=${video}`;
 const bili = 'https://www.bilibili.com/video/BV1xx411c7mD/';
 const biliPart = bili + '?p=2';
 const biliAv = 'https://www.bilibili.com/video/av170001/';
+
+test('B 站语言前缀不改变课程或播放器身份，保留 BV 大小写、分 P 和时间点', () => {
+  const scope = { URL, location: new URL(bili), window: {} };
+  runInNewContext(`(${locatePlayers.toString()})(false)`, scope);
+  const key = scope.window.courseAudioPlayers.biliKey;
+  for (const locale of ['zh-Hans', 'zh-Hant', 'zh-hans', 'zh-CN', 'zh-TW', 'zh-HK', 'en', 'en-US']) {
+    for (const base of [bili, biliAv]) {
+      const url = base.replace('/video/', '/' + locale + '/video/') + '?trackid=web_pegasus_0.router-web-pegasus-example&p=2&t=57';
+      assert.equal(parseCourse(url).url, base + '?p=2&t=57');
+      assert.equal(sameLesson(url, base + '?p=2'), true);
+      assert.equal(sameLesson(url, base), false);
+      assert.equal(key(url), key(base + '?p=2'));
+      assert.notEqual(key(url), key(base));
+    }
+  }
+  const localized = bili.replace('/video/', '/zh-Hans/video/');
+  for (const invalid of [
+    bili.replace('/video/', '/search/video/'), localized.replace('/video/', '/zh-Hans/video/'),
+    localized.replace('/video/', '/VIDEO/'), localized.replace('/BV', '/bv'), localized + 'other',
+    localized + '?p=2&p=1', localized + '?cid=9', localized + '?bvid=BV1xx411c7mX',
+    localized.replace('www.', 'live.'), localized.replace('.com/', '.com.example/'),
+  ]) {
+    assert.equal(parseCourse(invalid), null, invalid);
+    assert.equal(key(invalid), null, invalid);
+  }
+});
 
 test('B 站身份按视频与分 P 比对，忽略时间点和分享参数，拒绝跨 ID、歧义分 P 和未证实的 av 跳转', () => {
   assert.equal(sameLesson(bili + '?p=1&t=30', bili), true);

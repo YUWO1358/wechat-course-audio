@@ -1,4 +1,4 @@
-import { parseCourse, scanTongji } from './courses.js';
+import { parseCourse, scanBiliParts, scanTongji } from './courses.js';
 import type { Course } from './courses.js';
 import { formatTime, PROGRESS_KEY, progressUrl, readProgress } from './progress.js';
 import type { Progress } from './progress.js';
@@ -18,53 +18,6 @@ type Source = 'tongji' | 'youtube' | 'bilibili';
 function sourceOf(course: Course): Source {
   if (course.url.startsWith(biliHome)) return 'bilibili';
   return course.url.startsWith('https://www.youtube.com/') ? 'youtube' : 'tongji';
-}
-
-// Injected into the active video page. Do not click anything or extract
-// media URLs. A Bilibili collection may contain unrelated videos.
-function scanBiliParts(expected: string): Course[] {
-  if (location.href !== expected) return [];
-  const id = location.pathname.split('/')[2];
-  const parts: Course[] = [];
-  // Modern multi-part videos use divs, not anchors. Their data-key is
-  // a content ID, not a part number. Require a full, consistent list.
-  const lists = document.querySelectorAll<HTMLElement>('.video-pod .video-pod__list.multip');
-  if (lists.length === 1) {
-    const list = lists[0];
-    const counter = list.closest('.video-pod')?.querySelector('.video-pod__header .amt')?.textContent ?? '';
-    const match = /(\d+)\s*\/\s*(\d+)/.exec(counter);
-    const current = Number(new URL(expected).searchParams.get('p') ?? 1);
-    const rows = [...list.querySelectorAll<HTMLElement>('.video-pod__item')];
-    if (!match || Number(match[1]) !== current || Number(match[2]) !== rows.length
-      || rows.length < 2 || rows.length > 300 || !list.checkVisibility({ checkVisibilityCSS: true })
-      || new Set(rows.map(row => row.dataset.key)).size !== rows.length) return [];
-    for (const [i, row] of rows.entries()) {
-      const title = (row.querySelector('.title-txt')?.textContent || row.querySelector('.title')?.getAttribute('title') || '')
-        .replace(/\s+/g, ' ').trim().slice(0, 160);
-      if (!title || !/^\d+$/.test(row.dataset.key ?? '') || row.classList.contains('active') !== (i + 1 === current)
-        || row.closest('[hidden],[inert],[aria-hidden="true"]')) return [];
-      const url = new URL('/video/' + id + '/', location.origin);
-      if (i) url.searchParams.set('p', String(i + 1));
-      parts.push({ title, url: url.href });
-    }
-    return parts;
-  }
-  if (lists.length) return [];
-  for (const link of document.querySelectorAll<HTMLAnchorElement>(
-    '#multi_page a[href], .video-pod a[href], .video-pod__list a[href], .multi-page a[href]')) {
-    if (parts.length >= 300) break;
-    if (!link.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })
-      || link.closest('[hidden],[inert],[aria-hidden="true"],[download]')) continue;
-    let page: URL;
-    try { page = new URL(link.href); } catch { continue; }
-    if (page.origin !== location.origin || page.username || page.password
-      || page.pathname.replace(/\/$/, '') !== '/video/' + id
-      || page.searchParams.has('t') || page.searchParams.getAll('p').length > 1) continue;
-    const title = (link.querySelector('.part, .title, .title-txt')?.textContent || link.title || link.innerText || '')
-      .replace(/\s+/g, ' ').trim().slice(0, 160);
-    if (title) parts.push({ url: page.href, title });
-  }
-  return parts;
 }
 
 // A timestamped video bookmark is a deliberate starting point. A Tongji
@@ -328,7 +281,7 @@ export function initLibrary(
 
     const link = document.createElement('button');
     link.className = 'course-open';
-    const parts = /^(.+?)(\s*(?:\d{4}[-年])?\d{1,2}[-月]\d{1,2}日?\s*第\s*\d+(?:\s*[-–—至]\s*\d+)?\s*节)$/.exec(course.title);
+    const parts = /^(.+?)(\s*(?:\d{4}[-年])?\d{1,2}[-月]\d{1,2}日?\s*第\s*(?:\d+(?:\s*[-–—至]\s*\d+)?\s*节|(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d))$/.exec(course.title);
     const part = biliPart(course.url);
     if (part) {
       link.textContent = (part.time !== null ? formatTime(Number(part.time)) + ' · ' : '') + biliTitle(course);

@@ -25,6 +25,7 @@ internal static partial class Program
     [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr h, out Rect32 rect);
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
     [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+    [DllImport("user32.dll")] static extern bool ShowWindowAsync(IntPtr h, int command);
     [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr h, IntPtr dc, uint flags);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out int pid);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
@@ -69,7 +70,9 @@ internal static partial class Program
     {
         Rect32 r;
         if (!GetClientRect(h, out r) || r.Right < 300 || r.Bottom < 200) return null;
-        int w = Math.Min(r.Right / 2, 480), height = Math.Min(r.Bottom / 3, 210);
+        // PrintWindow uses physical pixels. At 200% scaling the button crop
+        // reaches past y=220 and the full header is wider than 480 pixels.
+        int w = Math.Min(r.Right / 2, 800), height = Math.Min(r.Bottom / 3, 390);
         using (var bmp = new Bitmap(w, height, PixelFormat.Format32bppRgb))
         {
             using (var g = Graphics.FromImage(bmp))
@@ -78,47 +81,88 @@ internal static partial class Program
                 try { if (!PrintWindow(h, dc, 3)) return null; }
                 finally { g.ReleaseHdc(dc); }
             }
-            // Isolate the white button in the turquoise header. On high-DPI
-            // displays the microphone icon can otherwise merge with the text.
-            var bounds = new Rectangle();
-            for (int y = 8; y < height; y++)
+            return StartLabel(bmp);
+        }
+    }
+
+    // Only measure a continuous turquoise run in the sidebar. Green icons
+    // in the adjacent document must not stretch the header across the window.
+    static Rectangle RecorderHeader(Bitmap bmp)
+    {
+        var best = Rectangle.Empty;
+        int limit = Math.Min(800, bmp.Width);
+        for (int y = 5; y < Math.Min(170, bmp.Height); y += 2)
+        {
+            int left = -1;
+            for (int x = 0; x <= limit; x += 2)
             {
-                int left = -1, right = -1, count = 0;
-                for (int x = 0; x < w; x += 2)
+                if (x < limit)
                 {
                     Color c = bmp.GetPixel(x, y);
-                    if (c.G < 160 || c.B < 105 || c.G - c.R < 75) continue;
-                    if (left < 0) left = x;
-                    right = x;
-                    count++;
+                    if (c.G >= 160 && c.B >= 105 && c.G - c.R >= 75)
+                    {
+                        if (left < 0) left = x;
+                        continue;
+                    }
                 }
-                if (count > 55 && right-left > bounds.Width)
-                    bounds = new Rectangle(left, y, right - left, 1);
-            }
-            if (bounds.Width < 130) return null;
-            int unit = bounds.Width;
-            int top = bounds.Top + unit * 17 / 100;
-            var roi = new Rectangle(bounds.Left + unit * 40 / 100, top, unit * 37 / 100, unit * 20 / 100);
-            if (roi.Bottom > height) return null;
-            using (var label = bmp.Clone(roi, PixelFormat.Format32bppRgb))
-            {
-                for (int x = 0; x < label.Width; x++)
-                for (int y = 0; y < label.Height; y++)
-                {
-                    Color c = label.GetPixel(x, y);
-                    label.SetPixel(x, y, c.R < 175 && c.G < 210 && c.G-c.R > 25 ? Color.Black : Color.White);
-                }
-                const int scale = 4;
-                var result = Recognize(label, scale);
-                var lines = result.Lines.Where(l => Regex.Replace(l.Text, @"\s", "").TrimStart('♩', '♪') == "开始录音").ToArray();
-                if (lines.Length != 1) return null;
-                var words = lines[0].Words;
-                int centerX = (int)((words.First().BoundingRect.Left + words.Last().BoundingRect.Right) / (2 * scale));
-                int centerY = (int)((words.First().BoundingRect.Top + words.First().BoundingRect.Bottom) / (2 * scale));
-                if (centerX < 1 || centerY < 1 || centerX >= roi.Width || centerY >= roi.Height) return null;
-                return new Point32 { X = centerX + roi.Left, Y = centerY + roi.Top };
+                if (left >= 0 && left < 120 && x - left >= 130 && x - left > best.Width)
+                    best = new Rectangle(left, y, x - left, 1);
+                left = -1;
             }
         }
+        return best;
+    }
+
+    static Point32? StartLabel(Bitmap bmp)
+    {
+        Rectangle bounds = RecorderHeader(bmp);
+        if (bounds.IsEmpty) return null;
+        int unit = bounds.Width;
+        // The icon ends just before the label. At 100% scaling its right
+        // edge used to be read as a fifth character. Keep the whole label.
+        var roi = new Rectangle(bounds.Left + unit * 43 / 100, bounds.Top + unit * 17 / 100,
+            unit * 32 / 100, unit * 20 / 100);
+        if (roi.Bottom > bmp.Height || roi.Right > bmp.Width) return null;
+        using (var label = bmp.Clone(roi, PixelFormat.Format32bppRgb))
+        {
+            // Small green glyphs lose strokes when thresholded before
+            // upscaling. Preserve antialiasing in a monochrome first pass.
+            int white = 0;
+            for (int x = 0; x < label.Width; x++)
+            for (int y = 0; y < label.Height; y++)
+            {
+                Color c = label.GetPixel(x, y);
+                if (White(c)) white++;
+                int v = c.G > c.R + 8 ? c.R : 255;
+                label.SetPixel(x, y, Color.FromArgb(v, v, v));
+            }
+            if (white < roi.Width * roi.Height / 3) return null;
+            foreach (int scale in new[] { 3, 4 })
+            {
+                Point32? match = MatchStartLabel(label, scale, roi);
+                if (match.HasValue) return match;
+            }
+            // Retain the high-contrast pass for larger display scales.
+            for (int x = 0; x < label.Width; x++)
+            for (int y = 0; y < label.Height; y++)
+            {
+                Color c = bmp.GetPixel(x + roi.X, y + roi.Y);
+                label.SetPixel(x, y, c.R < 175 && c.G < 210 && c.G-c.R > 25 ? Color.Black : Color.White);
+            }
+            return MatchStartLabel(label, 4, roi);
+        }
+    }
+
+    static Point32? MatchStartLabel(Bitmap label, int scale, Rectangle roi)
+    {
+        var result = Recognize(label, scale);
+        if (result.Lines.Count != 1 || Regex.Replace(result.Lines[0].Text, @"\s", "") != "开始录音") return null;
+        var words = result.Lines[0].Words;
+        if (words.Count == 0) return null;
+        int centerX = (int)((words.First().BoundingRect.Left + words.Last().BoundingRect.Right) / (2 * scale));
+        int centerY = (int)((words.First().BoundingRect.Top + words.First().BoundingRect.Bottom) / (2 * scale));
+        if (centerX < 1 || centerY < 1 || centerX >= roi.Width || centerY >= roi.Height) return null;
+        return new Point32 { X = centerX + roi.Left, Y = centerY + roi.Top };
     }
 
     static OcrResult Recognize(Bitmap label, int scale)
@@ -143,6 +187,11 @@ internal static partial class Program
         if (Audio.Check() != (session == null ? "ready" : "recording")
             || (session != null && Audio.Session != session) || Recorder() != window)
             throw new Exception("录音笔或设备状态已变化，已取消操作。");
+        ClickOwnedControl(window, point);
+    }
+
+    static void ClickOwnedControl(IntPtr window, Point32 point)
+    {
         int owner;
         if (GetWindowThreadProcessId(window, out owner) == 0 || owner <= 0)
             throw new Exception("录音笔窗口已关闭，请重新打开。");
@@ -208,8 +257,9 @@ internal static partial class Program
         return next.HasValue && Math.Abs(first.X - next.Value.X) <= 3 && Math.Abs(first.Y - next.Value.Y) <= 3;
     }
 
-    static void StartRecording(IntPtr window, Point32 point, BinaryReader input, BinaryWriter output)
+    static DateTime StartRecording(IntPtr window, Point32 point, BinaryReader input, BinaryWriter output)
     {
+        DateTime started;
         Reply(output, new { state = "confirm" });
         var approval = Task.Run(() => ReadAction(input));
         if (Task.WaitAny(new Task[] { approval }, 4000) < 0)
@@ -224,6 +274,7 @@ internal static partial class Program
             if (Recorder() != window) throw new Exception("录音笔窗口已切换。");
             var latest = Probe(() => StartButton(window), 2000);
             if (!SameButton(point, latest)) throw new Exception("「开始录音」按钮已变化或无法识别，未点击。");
+            started = DateTime.Now;
             ClickRecorder(window, latest.Value);
         }
         catch (Exception error)
@@ -241,7 +292,7 @@ internal static partial class Program
             {
                 throw new Exception("已点击「开始录音」，核验微信录音失败。" + error.Message);
             }
-            if (state == "recording") return;
+            if (state == "recording") return started;
             if (state == null) break;
         }
         throw new Exception("已点击「开始录音」，7 秒内未检测到微信从 CABLE Output 录音，请查看录音笔。");
@@ -249,8 +300,13 @@ internal static partial class Program
 
     static object Run(string action, BinaryReader input, BinaryWriter output)
     {
-        if (action != "check" && action != "start" && action != "inspect" && action != "lesson") throw new Exception("未知操作。");
-        bool inspect = action == "inspect";
+#if COURSE_DESKTOP
+        bool openOnly = action == "openRecorder";
+#else
+        const bool openOnly = false;
+#endif
+        bool inspect = action == "inspect" || openOnly;
+        if (action != "check" && action != "start" && !inspect && action != "lesson") throw new Exception("未知操作。");
         if (!inspect)
         {
             string current = Audio.Check();
@@ -258,15 +314,22 @@ internal static partial class Program
             if (current == "recording") throw new Exception("微信已有录音，请先结束原录音。");
         }
         var timer = Stopwatch.StartNew();
-        int limit = inspect ? 6500 : 12000;
+        int limit = openOnly ? 9500 : inspect ? 6500 : 12000;
         IntPtr initial = Recorder(true);
         if (initial == IntPtr.Zero || IsIconic(initial))
         {
-            if (inspect) throw new Exception(initial == IntPtr.Zero ? MissingWindow : Minimized);
-            try { Process.Start(new ProcessStartInfo("wetype://voiceRecorder") { UseShellExecute = true }); }
-            catch (System.ComponentModel.Win32Exception)
+            if (action == "inspect") throw new Exception(initial == IntPtr.Zero ? MissingWindow : Minimized);
+            // Only restore the unique, validated recorder. The desktop
+            // open-only operation exits at inspection and never starts audio.
+            if (initial != IntPtr.Zero && Recorder(true) == initial && IsIconic(initial))
+                ShowWindowAsync(initial, 9); // SW_RESTORE
+            else if (initial == IntPtr.Zero)
             {
-                throw new Exception("未能打开微信输入法 AI 录音笔，请手动打开后重试。");
+                try { Process.Start(new ProcessStartInfo("wetype://voiceRecorder") { UseShellExecute = true }); }
+                catch (System.ComponentModel.Win32Exception)
+                {
+                    throw new Exception("未能打开微信输入法 AI 录音笔，请手动打开后重试。");
+                }
             }
         }
         while (Remaining(timer, limit) > 0)
@@ -281,8 +344,8 @@ internal static partial class Program
                     var confirmed = Probe(() => StartButton(window), Remaining(timer, limit));
                     if (SameButton(point.Value, confirmed) && Recorder() == window)
                     {
-                        StartRecording(window, confirmed.Value, input, output);
-                        if (action == "lesson") return MonitorLesson(window, Audio.Session, input, output);
+                        var started = StartRecording(window, confirmed.Value, input, output);
+                        if (action == "lesson") return MonitorLesson(window, Audio.Session, started, input, output);
                         return new { state = "recording" };
                     }
                 }
@@ -307,13 +370,24 @@ internal static partial class Program
             try
             {
                 if (action == "recover") Audio.Recover();
+#if COURSE_DESKTOP
+                else if (action == "recoverInput") Audio.Recover(true);
+#endif
                 else if (action == "resetInput") Audio.ResetInput(speakerName);
                 else
                 {
-                    using (Audio.Route(speakers))
+                    using (var lease = Audio.Route(speakers))
                     {
                         Reply(output, new { state = "routed" });
-                        if (ReadAction(input) != "restore") throw new Exception("已取消设备切换。");
+                        string release = ReadAction(input);
+#if COURSE_DESKTOP
+                        // EOF, cancellation or an unconfirmed stop must leave
+                        // capture on CABLE even if WeType is briefly suspended.
+                        if (release == "restore") lease.PermitInput = true;
+                        else if (release != "holdInput") throw new Exception("已取消设备切换。");
+#else
+                        if (release != "restore") throw new Exception("已取消设备切换。");
+#endif
                     }
                 }
                 return new { state = "restored" };
@@ -330,6 +404,10 @@ internal static partial class Program
         object result;
         try
         {
+#if COURSE_DESKTOP
+            if (args.Length != 1 || args[0] != "desktop")
+                throw new Exception("请从桌面端启动。");
+#else
             if ((args.Length == 1 && (args[0] == "--devices" || args[0] == "--restore-microphone"))
                 || (args.Length == 2 && args[0] == "--restore-defaults"))
             {
@@ -342,9 +420,14 @@ internal static partial class Program
             }
             if (args.Length == 0 || !Regex.IsMatch(args[0], @"^chrome-extension://[a-p]{32}/$"))
                 throw new Exception("请从扩展启动。");
+#endif
             bool speakers;
             var action = ReadAction(input, out speakers);
-            if (action == "route" || action == "recover")
+            bool devices = action == "route" || action == "recover";
+#if COURSE_DESKTOP
+            devices = devices || action == "recoverInput";
+#endif
+            if (devices)
                 result = Devices(action, speakers, input, output);
             else
             using (var gate = new Mutex(false, @"Local\WeChatCourseAudio.Recorder"))

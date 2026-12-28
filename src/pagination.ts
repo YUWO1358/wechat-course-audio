@@ -1,39 +1,9 @@
-import { tongjiCards } from './tongji.js';
+import { carousel, tongjiCards } from './tongji.js';
 import { courseName, lessonKey } from './series.js';
 
 type Direction = 'left' | 'right';
 type Screen = { signature: string; left: boolean; right: boolean };
 type Cards = Awaited<ReturnType<typeof tongjiCards>>;
-
-// Injected in the isolated world. Only the two carousel arrows are controls.
-// Use dates rather than node identity because Vue can reuse the same six nodes.
-function carousel(url: string, direction?: Direction, expected?: string): Screen | null {
-  if (location.origin !== 'https://look.tongji.edu.cn' || location.pathname !== '/livingroom'
-    || location.href !== url) return null;
-  const visible = (node: HTMLElement) => !node.closest('[hidden],[inert],[aria-hidden="true"]')
-    && node.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })
-    && node.offsetWidth > 0 && node.offsetHeight > 0;
-  const roots = [...document.querySelectorAll<HTMLElement>('.course-catalogue-wrapper > .item-wrapper')].filter(visible);
-  if (roots.length !== 1) return null;
-  const root = roots[0];
-  const dates = [...root.querySelectorAll<HTMLElement>(':scope > .catalogue-item p.catalogue_name')]
-    .filter(visible).map((p) => p.innerText.replace(/\s/g, ''));
-  if (!dates.length || dates.some((date) => !/^\d{4}-\d\d-\d\d第\d{1,2}(?:[-–—至]\d{1,2})?节$/.test(date))) return null;
-  const signature = dates.join('|');
-  const arrow = (side: Direction) => {
-    const nodes = [...root.querySelectorAll<HTMLElement>(':scope > span.scroll_btn.' + side + '_btn')]
-      .filter((node) => visible(node) && !node.closest('a,button,.catalogue-item,[aria-disabled="true"],.disabled'));
-    return nodes.length === 1 ? nodes[0] : undefined;
-  };
-  const left = arrow('left');
-  const right = arrow('right');
-  if (direction) {
-    const control = direction === 'left' ? left : right;
-    if (signature !== expected || !control) return null;
-    control.click();
-  }
-  return { signature, left: !!left, right: !!right };
-}
 
 const changed = '课程目录已切换，请待页面加载完成后重新识别。';
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));

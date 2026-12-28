@@ -47,12 +47,12 @@ export function biliSeries(query: string, courses: Course[], current: Course | n
 }
 
 // Catalogue rows have a lesson date and period. Weekly cards only specify a month, day and time.
-const period = /(?:(\d{4})[-./年])?(\d{1,2})[-./月](\d{1,2})日?\s*第\s*(\d{1,2})(?:\s*[-–—~至]\s*(\d{1,2}))?\s*节$/;
+export const tongjiPeriod = /(?:(\d{4})[-./年])?(\d{1,2})[-./月](\d{1,2})日?\s*第\s*(?:(\d{1,2})(?:\s*[-–—~至]\s*(\d{1,2}))?\s*节|((?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d))$/;
 const weekly = /^(\d{1,2})\/(\d{1,2})\s+周[一二三四五六日天]\s+(.+?)\s+(\d{1,2}):(\d{2})$/;
 
 function lessonInfo(course: Course) {
   const title = clean(course.title);
-  const slot = period.exec(title);
+  const slot = tongjiPeriod.exec(title);
   const week = weekly.exec(title);
   const name = clean(course.card?.name || week?.[3] || title.slice(0, slot?.index))
     .replace(/[\s·|—-]+$/, '');
@@ -65,10 +65,12 @@ function lessonInfo(course: Course) {
   const day = pair(month) + '-' + pair(date);
   const valid = month >= 1 && month <= 12 && date >= 1 && date <= 31
     && new Date(Date.UTC(year || 2000, month - 1, date)).toISOString().slice(5, 10) === day;
-  const key = slot && valid && start > 0 && end >= start
+  const time = slot?.[6];
+  const key = time && valid ? [year, day, 'time', time].join(':') : slot && valid && start > 0 && end >= start
     ? [year, day, start, end].join(':')
     : course.card?.key ?? progressUrl(course.url) ?? '';
-  const order = week ? Number(week[4]) * 60 + Number(week[5]) : start || 0;
+  const order = week ? Number(week[4]) * 60 + Number(week[5])
+    : time ? Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5)) + Number(time.slice(-2)) / 60 : start || 0;
   return { course, key, name, year, day: valid ? day : '', order, week: !!week || course.card?.kind === 'week' };
 }
 

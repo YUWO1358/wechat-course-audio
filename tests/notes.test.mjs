@@ -9,6 +9,12 @@ const note = {
 };
 const path = '控制原理/2026-10-08 第1-2节 控制原理';
 
+test('同济时间式课次可在 Windows 命名，正文保留原始时刻', () => {
+  const result = prepareNote({ ...note, title: '控制原理 2026-10-10第08:00:04' });
+  assert.equal(result.stem, '2026-10-10 第08-00-04 控制原理');
+  assert.match(result.content, /2026-10-10第08:00:04/);
+});
+
 test('按标题日期和节次命名，录音时间使用北京时间，链接只保留课次标识', () => {
   const { folder, stem, content } = prepareNote(note);
   assert.equal(`${folder}/${stem}`, path);

@@ -30,7 +30,10 @@ export function locatePlayers(select: boolean, pauseUrl?: string, expectedBili?:
     try {
       const page = new URL(url);
       if (page.protocol !== 'https:' || !biliHost.test(page.hostname) || page.username || page.password || page.port) return null;
-      const id = /^\/video\/(BV[A-Za-z0-9]{10}|av[1-9]\d*)\/?$/.exec(page.pathname)?.[1];
+      // Keep in sync with bilibiliCourse. This function runs in an isolated
+      // document without access to extension or desktop module imports.
+      const path = page.pathname.replace(/^\/(?:zh-(?:Hans|Hant|CN|TW|HK)|en(?:-US)?)\//i, '/');
+      const id = /^\/video\/(BV[A-Za-z0-9]{10}|av[1-9]\d*)\/?$/.exec(path)?.[1];
       const params = page.searchParams;
       const part = params.get('p') ?? '1';
       if (!id || (id.startsWith('av') && !Number.isSafeInteger(Number(id.slice(2))))

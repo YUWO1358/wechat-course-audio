@@ -84,6 +84,16 @@ test('B 站普通视频统一主机和尾斜杠，保留分 P 和起播秒数，
   assert.notEqual(progressUrl(bili), progressUrl(bili.replace('1aB', '1Ab')));
 });
 
+test('B 站简体中文页与原网址共享续听进度，跳转和跟踪参数不写入课程库', async t => {
+  const { data } = storage(t);
+  const url = bili.replace('/video/', '/zh-Hans/video/');
+  await saveProgress(progress({ url: bili, seconds: 10, updated: 200 }));
+  await saveProgress(progress({ url: url + '?trackid=example&spm_id_from=sample&t=2', seconds: 32, updated: 201 }));
+  await saveProgress(progress({ url: url + '?p=2&trackid=example', seconds: 55, updated: 202 }));
+  assert.deepEqual((await readProgress()).map(p => [p.url, p.seconds]), [[bili + '?p=2', 55], [bili, 32]]);
+  assert.doesNotMatch(JSON.stringify(data[PROGRESS_KEY]), /zh-Hans|trackid|spm_id_from/);
+});
+
 test('B 站拒绝身份冲突、无效分 P、非视频页面及短链接，不访问网络', () => {
   for (const input of [
     'https://b23.tv/abc', 'https://live.bilibili.com/123', 'https://www.bilibili.com/bangumi/play/ep123',

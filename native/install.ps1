@@ -6,6 +6,11 @@ param(
     [Parameter(ParameterSetName = 'Id', Mandatory = $true)]
     [ValidatePattern('(?-i)\A[a-p]{32}\z')]
     [string] $ExtensionId,
+    [Parameter(ParameterSetName = 'Desktop', Mandatory = $true)]
+    [ValidateNotNullOrEmpty()]
+    [string] $DesktopOutput,
+    [Parameter(ParameterSetName = 'Path')]
+    [Parameter(ParameterSetName = 'Id')]
     [switch] $CheckOnly
 )
 
@@ -39,7 +44,13 @@ if ($PSCmdlet.ParameterSetName -eq 'Path') {
     if (!$ExtensionPath) { $ExtensionPath = Join-Path $PSScriptRoot '..\dist' }
     $ExtensionId = Get-UnpackedExtensionId $ExtensionPath
 }
-Write-Output "Extension ID $ExtensionId"
+$desktopBuild = $PSCmdlet.ParameterSetName -eq 'Desktop'
+if ($desktopBuild) {
+    $DesktopOutput = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($DesktopOutput)
+    if ([IO.Path]::GetFileName($DesktopOutput) -ne $binaryName) { throw "输出文件名必须为 $binaryName" }
+} else {
+    Write-Output "Extension ID $ExtensionId"
+}
 
 $framework = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
 $sdkRoot = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\UnionMetadata'
@@ -58,9 +69,11 @@ $references = @(
     'System.Web.Extensions.dll', 'System.Runtime.dll', 'System.Runtime.WindowsRuntime.dll'
 )
 $options = @('/nologo', '/target:exe', '/platform:x64', '/optimize+', '/langversion:5', '/codepage:65001')
+if ($desktopBuild) { $options += '/define:COURSE_DESKTOP' }
 foreach ($reference in $references) { $options += "/reference:$framework\$reference" }
 $options += "/reference:$($metadata.FullName)\Windows.winmd"
 $sources = @((Join-Path $PSScriptRoot 'Program.cs'), (Join-Path $PSScriptRoot 'Audio.cs'), (Join-Path $PSScriptRoot 'Lesson.cs'))
+if ($desktopBuild) { $sources += (Join-Path $PSScriptRoot 'Transcript.cs') }
 $compiled = Join-Path ([IO.Path]::GetTempPath()) ("WeChatCourseAudio-{0}.exe" -f [guid]::NewGuid())
 $interop = [IO.Path]::ChangeExtension($compiled, '.dll')
 try {
@@ -73,6 +86,13 @@ try {
     if ($LASTEXITCODE -ne 0 -or ![IO.File]::Exists($compiled)) { throw '本地助手编译失败。' }
     if ($CheckOnly) {
         Write-Output 'Compilation OK'
+        return
+    }
+    if ($desktopBuild) {
+        # The desktop app talks to this private build over redirected pipes.
+        # Do not install it as a browser native messaging host.
+        [IO.File]::Copy($compiled, $DesktopOutput, $true)
+        Write-Output "Desktop helper -> $DesktopOutput"
         return
     }
 
