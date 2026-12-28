@@ -4,42 +4,62 @@
 
 **[下载 Windows 版](https://github.com/YUWO1358/wechat-course-audio/releases/download/v0.4.0-preview.18/wechat-course-audio-desktop-v0.4.0-preview.18-windows-x64.zip)** · [安装与离线包](#desktop) · [两分钟实录](https://github.com/YUWO1358/wechat-course-audio/releases/download/v0.4.0-preview.18/CourseDesk-intro-zh.mp4) · [使用说明](desktop/README.md) · [下载与校验](https://github.com/YUWO1358/wechat-course-audio/releases/tag/v0.4.0-preview.18) · [浏览器扩展 v0.3.8](#extension)
 
-<a href="docs/course-workflow.png"><picture>
-  <source media="(max-width: 740px)" srcset="docs/course-workflow-mobile.png">
-  <img src="docs/course-workflow.png" alt="从课程视频到复习资料。连播时保存 WAV 原音，用本地模型 Qwen3-ASR 或微信输入法 AI 录音笔转写，生成逐讲笔记和复习索引。再用自己的 AI 结合课本整理 HTML 回听教材或 PDF 讲义。">
-</picture></a>
+<p>
+  <a href="docs/course-workflow.png">
+    <picture>
+      <source media="(max-width: 740px)" srcset="docs/course-workflow-mobile.png">
+      <img src="docs/course-workflow.png" alt="从课程视频到复习资料。连播时保存 WAV 原音，用本地模型 Qwen3-ASR 或微信输入法 AI 录音笔转写，生成逐讲笔记和复习索引。再用自己的 AI 结合课本整理 HTML 回听教材或 PDF 讲义。">
+    </picture>
+  </a>
+</p>
 
 ## 从录课到复习
 
 图中《机械制造技术基础》使用示例数据，笔记摘自工作台导出的 Markdown。点击图片可放大。
 
-<a href="docs/course-library.png"><picture>
-  <source media="(max-width: 740px)" srcset="docs/course-library-mobile.png">
-  <img src="docs/course-library.png" alt="自动整理课表。课程库按学期和课名归类，展开机械制造技术基础，可见六点定位已录制 30 分钟，共 1 小时。">
-</picture></a>
+<p>
+  <a href="docs/course-library.png">
+    <picture>
+      <source media="(max-width: 740px)" srcset="docs/course-library-mobile.png">
+      <img src="docs/course-library.png" alt="自动整理课表。课程库按学期和课名归类，展开机械制造技术基础，可见六点定位已录制 30 分钟，共 1 小时。">
+    </picture>
+  </a>
+</p>
 
 在内置浏览器登录同济看课，工作台会在首页核对回放，自动把新课次加入课表，保留已有进度。也可以在回放页点「识别课程 → 整理这门课」，核对哪些课次还没录完，再调整连播顺序。
 
-<a href="docs/course-autoplay.png"><picture>
-  <source media="(max-width: 740px)" srcset="docs/course-autoplay-mobile.png">
-  <img src="docs/course-autoplay.png" alt="自动连播录课。队列里共有 4 讲，六点定位已处理，当前正在录制定位误差，后两讲等待播放。">
-</picture></a>
+<p>
+  <a href="docs/course-autoplay.png">
+    <picture>
+      <source media="(max-width: 740px)" srcset="docs/course-autoplay-mobile.png">
+      <img src="docs/course-autoplay.png" alt="自动连播录课。队列里共有 4 讲，六点定位已处理，当前正在录制定位误差，后两讲等待播放。">
+    </picture>
+  </a>
+</p>
 
 录课时可以用微信输入法 AI 录音笔转写。选「微信优先 · 本地补稿」，本地模型会补齐缺少微信原文的片段。同济回放还支持**独立本地转写**，无需微信和虚拟声卡。
 
 **已有录音可以直接补稿。** 在「课程库」选一讲或整门课，工作台会在笔记库中匹配对应的 WAV，用本地模型批量转写。转写在后台运行，暂停后可以按段续转，原音和已有微信材料都会保留。
 
-<a href="docs/course-notes.png"><picture>
-  <source media="(max-width: 740px)" srcset="docs/course-notes-mobile.png">
-  <img src="docs/course-notes.png" alt="工作台导出的复习笔记节选。第 4 讲定位误差按重点、易错点、公式和例题分类，每条摘录都附有时间。">
-</picture></a>
+<p>
+  <a href="docs/course-notes.png">
+    <picture>
+      <source media="(max-width: 740px)" srcset="docs/course-notes-mobile.png">
+      <img src="docs/course-notes.png" alt="工作台导出的复习笔记节选。第 4 讲定位误差按重点、易错点、公式和例题分类，每条摘录都附有时间。">
+    </picture>
+  </a>
+</p>
 
 在「笔记库」搜“定位误差”，点第一条原文，就能回到第 4 讲的 **44 分 10 秒**，听到笔记里那句“先找工序基准，再找定位基准”。忘了是哪门课，也能跨课搜索。
 
-<a href="docs/course-replay.png"><picture>
-  <source media="(max-width: 740px)" srcset="docs/course-replay-mobile.png">
-  <img src="docs/course-replay.png" alt="全文搜索与按段回听。在笔记库搜索定位误差，点第一条结果即可回听第 4 讲 00:44:10 的原音，支持 1.5 倍播放。">
-</picture></a>
+<p>
+  <a href="docs/course-replay.png">
+    <picture>
+      <source media="(max-width: 740px)" srcset="docs/course-replay-mobile.png">
+      <img src="docs/course-replay.png" alt="全文搜索与按段回听。在笔记库搜索定位误差，点第一条结果即可回听第 4 讲 00:44:10 的原音，支持 1.5 倍播放。">
+    </picture>
+  </a>
+</p>
 
 要对照课本复习，可以用[复习教材提示词](desktop/README.md#导出资料与复习教材)，让有权读取本机资料的 AI 先做一节样章，再整理成能按题回听的 HTML 教材或带目录的 PDF 讲义。
 
