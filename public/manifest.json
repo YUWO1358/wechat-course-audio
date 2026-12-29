@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "课程音频转送",
-  "version": "0.3.8",
+  "version": "0.3.9",
   "description": "将课程音频送到 VB-CABLE 供微信输入法 AI 录音笔转写，默认静音录课，也能边录边听。",
   "minimum_chrome_version": "116",
   "permissions": ["activeTab", "tabCapture", "offscreen", "storage", "scripting", "nativeMessaging"],

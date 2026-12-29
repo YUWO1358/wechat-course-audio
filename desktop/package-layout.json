@@ -1,0 +1,25 @@
+{
+  "startup": [
+    "CourseDesk.exe", "CourseDesk.exe.config",
+    "Microsoft.Web.WebView2.Core.dll", "Microsoft.Web.WebView2.Wpf.dll",
+    "WebView2Loader.dll", "runtimes/win-x64/native/WebView2Loader.dll",
+    "ui/index.html", "ui/style.css", "ui/local.css",
+    "ui/app.js", "ui/audio.js", "ui/browser.js", "ui/desk-control.js",
+    "ui/directory.js", "ui/history.js", "ui/learning.js", "ui/local-queue.js",
+    "ui/mcp-setup.js", "ui/player.js", "ui/prompt-view.js", "ui/prompts.js",
+    "ui/queue.js", "ui/setup-hub.js", "ui/study-library.js", "ui/study.js",
+    "ui/transcript-search.js", "ui/workflow.js",
+    "ui/lib/courses.js", "ui/lib/notes.js", "ui/lib/progress.js",
+    "ui/lib/series.js", "ui/lib/tongji.js", "ui/lib/tracking.js"
+  ],
+  "extras": [
+    "WeChatCourseAudio.exe", "Test-CourseDesk.ps1", "检查运行环境.cmd",
+    "开始使用.html", "AI-功能提示词.txt",
+    "sherpa-onnx.dll", "sherpa-onnx-c-api.dll", "onnxruntime.dll", "SpeechNotices.txt",
+    "Microsoft.Web.WebView2.WinForms.dll", "LICENSE", "README.md",
+    "Invoke-CourseDesk.ps1", "WebView2-LICENSE.txt", "WebView2-NOTICE.txt"
+  ],
+  "offline": [
+    "CourseDesk-Qwen3-ASR-0.6B-int8-v1.zip", "CourseDesk-入门实录.mp4", "CourseDesk-入门实录.srt"
+  ]
+}

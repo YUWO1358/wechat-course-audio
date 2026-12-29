@@ -21,6 +21,11 @@ test('generated client settings preserve Windows paths and separate the control 
     const arg = control ? '--mcp-control' : '--mcp';
     const json = JSON.parse(clientConfig(example, control, 'json'));
     assert.deepEqual(json.mcpServers.course_desk, { command: example, args: [arg] });
+    const old = JSON.parse(clientConfig(example,control,'vscode'));
+    assert.deepEqual(old,{servers:{course_desk:{type:'stdio',command:example,args:[arg]}}});
+    const copilot = JSON.parse(clientConfig(example,control,'copilot'));
+    assert.deepEqual(copilot,{mcpServers:{course_desk:{type:'stdio',command:example,args:[arg],
+      tools:control?['*']:['mcp_status','list_courses','recording_status','queue_progress','list_exports']}}});
     assert.equal(clientConfig(example, control, 'powershell'),
       "codex mcp add course_desk -- '" + example.replaceAll("'", "''") + "' " + arg);
     assert.equal(clientConfig(example, control, 'manual'), example);

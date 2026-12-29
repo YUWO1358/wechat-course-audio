@@ -1,6 +1,6 @@
 // Only the trusted workbench imports this module. The transport never receives
 // a course URL, vault path, authentication data or arbitrary WebView script.
-import { lastRecording } from './history.js?v=0.4.0.18';
+import { lastRecording } from './history.js?v=0.4.0.19';
 
 export const newId = () => crypto.randomUUID().replaceAll('-', '');
 export async function lessonId(url) {

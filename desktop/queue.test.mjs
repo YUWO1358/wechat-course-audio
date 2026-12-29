@@ -539,6 +539,22 @@ test('等待微信生成摘要时保持状态更新，不提前确认写入或�
   assert.equal(events.at(-1).outcome, 'failed');
 });
 
+test('任务记录如实返回写入失败，清理空间后保存最新回执',()=>{
+  let writable=false,latest=null;
+  const task=recordingHistory([{url:'https://example.invalid/lecture'}],true,value=>{
+    if (!writable) return false;
+    latest=value;
+    return true;
+  });
+  assert.equal(task.checkpoint('opening',{index:0}),false);
+  assert.equal(latest,null);
+  assert.equal(task.progress(3),false);
+  writable=true;
+  assert.equal(task.checkpoint('saved',{part:1,from:0,to:3}),true);
+  assert.equal(task.finish('paused'),true);
+  assert.equal(latest.savedCount,1);
+  assert.equal(latest.outcome,'paused');
+});
 test('任务记录区分播放位置、磁盘写入、下节课和导出失败，不保存报错中的网址或正文', () => {
   const f = fixture({ durations: [4800,2400,1200] });
   const map = new Map(f.lessons.map(item => [item.url, item]));

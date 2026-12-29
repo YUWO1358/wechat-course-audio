@@ -1,0 +1,37 @@
+{
+  "scripts": [
+    "background.js",
+    "catalog.js",
+    "courses.js",
+    "library.js",
+    "notes.js",
+    "offscreen.js",
+    "options.js",
+    "pagination.js",
+    "playback.js",
+    "popup.js",
+    "progress.js",
+    "protocol.js",
+    "restore.js",
+    "series.js",
+    "tongji.js",
+    "tracking.js"
+  ],
+  "public": [
+    "manifest.json",
+    "offscreen.html",
+    "options.html",
+    "popup.html",
+    "styles.css"
+  ],
+  "native": [
+    "Audio.cs",
+    "Lesson.cs",
+    "Program.cs",
+    "Transcript.cs",
+    "install.ps1",
+    "HostRegistration.ps1",
+    "uninstall.ps1",
+    "安装录音助手.cmd"
+  ]
+}

@@ -19,7 +19,8 @@ namespace CourseDesk
         private readonly object gate = new object();
         private CancellationTokenSource active;
         private Worker first, second;
-        private bool dual;
+        private volatile bool dual;
+        private bool downgraded;
         private string terms;
         private bool closed;
         private string operation;
@@ -32,8 +33,9 @@ namespace CourseDesk
         }
         internal object Status()
         {
-            lock (gate) return new { installed = model.Present(), busy = active != null, operation,
-                parallelAvailable = EnoughMemory() || dual, version = SpeechModel.Revision, size = model.Total, package = SpeechModel.PackageName };
+            lock (gate) return new { installed = model.Present() && !model.NeedsRepair,
+                needsRepair = model.NeedsRepair, busy = active != null, operation,
+                parallelAvailable = CanStartDual || dual, version = SpeechModel.Revision, size = model.Total, package = SpeechModel.PackageName };
         }
         internal static string Vocabulary(string words)
         {
@@ -107,12 +109,17 @@ namespace CourseDesk
             lock (gate) { closed = true; Stop(); }
         }
 
-        private static bool EnoughMemory()
+        // The installer reports a recommendation, never the user's CPU or memory size.
+        internal static bool CanStartDual => EnoughMemory();
+        internal static bool CanRunPair(int processors, ulong availableBytes, ulong minimumGiB)
+            => processors >= 4 && availableBytes >= (minimumGiB << 30);
+
+        private static bool EnoughMemory(ulong minimumGiB = 8)
         {
             try
             {
-                return Environment.ProcessorCount >= 4 &&
-                    new Microsoft.VisualBasic.Devices.ComputerInfo().AvailablePhysicalMemory >= (8UL << 30);
+                return CanRunPair(Environment.ProcessorCount,
+                    new Microsoft.VisualBasic.Devices.ComputerInfo().AvailablePhysicalMemory, minimumGiB);
             }
             catch { return false; }
         }
@@ -121,12 +128,18 @@ namespace CourseDesk
 
         internal void Prepare(string vocabulary, bool parallel, CancellationToken stop)
         {
-            if (first != null && first.Alive && terms == vocabulary && dual == parallel) return;
+            stop.ThrowIfCancellationRequested();
+            bool preferDual = parallel && !downgraded && (dual || CanStartDual);
+            if (first != null && first.Alive && terms == vocabulary && dual == preferDual)
+            {
+                if (dual && !EnoughMemory(2)) UseSingle(stop);
+                return;
+            }
             CloseChild();
             model.Verify(stop);
             stop.ThrowIfCancellationRequested();
             terms = vocabulary;
-            dual = parallel && EnoughMemory();
+            dual = preferDual && CanStartDual;
             first = new Worker();
             first.Open(model.Home, vocabulary, dual ? 2 : 4);
         }
@@ -137,6 +150,32 @@ namespace CourseDesk
             second?.Dispose();
             first = second = null;
             dual = false;
+            downgraded = false;
+        }
+
+        private void UseSingle(CancellationToken stop)
+        {
+            stop.ThrowIfCancellationRequested();
+            second?.Dispose();
+            second = null;
+            dual = false;
+            downgraded = true;
+        }
+
+        // Failure of a secondary child should not discard a perfectly usable
+        // first recognizer. Do not swallow invalid results or cancellations.
+        private bool SpareAvailable(CancellationToken stop)
+        {
+            if (second != null) return true;
+            try
+            {
+                second = new Worker();
+                second.Open(model.Home, terms, 2);
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException || ex is System.ComponentModel.Win32Exception) { }
+            UseSingle(stop);
+            return false;
         }
 
         internal List<int[]> Split(byte[] audio, CancellationToken stop) => first.Split(audio, stop);
@@ -148,21 +187,23 @@ namespace CourseDesk
             for (int i = 0; i < spans.Count; i++)
             {
                 stop.ThrowIfCancellationRequested();
+                if (dual && (second != null && !second.Alive || !EnoughMemory(2))) UseSingle(stop);
                 var a = spans[i];
-                if (dual && i + 1 < spans.Count)
+                if (dual && i + 1 < spans.Count && SpareAvailable(stop))
                 {
-                    if (second == null)
-                    {
-                        second = new Worker();
-                        second.Open(model.Home, terms, 2);
-                    }
                     var b = spans[++i];
-                    var pair = Task.WhenAll(Task.Run(() => first.Decode(audio, a, stop), stop),
-                                            Task.Run(() => second.Decode(audio, b, stop), stop));
-                    var lines = pair.GetAwaiter().GetResult();
+                    var primary = Task.Run(() => first.Decode(audio, a, stop), stop);
+                    var spare = Task.Run(() => second.Decode(audio, b, stop), stop);
+                    SpeechLine[] lines;
+                    try { lines = Task.WhenAll(primary, spare).GetAwaiter().GetResult(); }
+                    catch (IOException) when (primary.Status == TaskStatus.RanToCompletion && !stop.IsCancellationRequested)
+                    {
+                        UseSingle(stop);
+                        lines = new[] { primary.Result, null };
+                    }
                     yield return lines[0];
                     stop.ThrowIfCancellationRequested();
-                    yield return lines[1];
+                    yield return lines[1] ?? first.Decode(audio, b, stop);
                 }
                 else yield return first.Decode(audio, a, stop);
             }

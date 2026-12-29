@@ -59,6 +59,7 @@ namespace CourseDesk
                 using (new DirectoryLocks(picker.SelectedPath))
                 using (new DirectoryLocks(Path.GetDirectoryName(settings)))
                 {
+                    CheckWritable(picker.SelectedPath);
                     var temp = settings + "." + Guid.NewGuid().ToString("N");
                     try
                     {
@@ -93,22 +94,23 @@ namespace CourseDesk
         public void CheckWritable()
         {
             lock (gate)
-            using (new DirectoryLocks(Folder))
+            using (new DirectoryLocks(Folder)) CheckWritable(Folder);
+        }
+        private static void CheckWritable(string folder)
+        {
+            var path = Path.Combine(folder, "CourseDesk-" + Guid.NewGuid().ToString("N") + ".tmp");
+            try
             {
-                var path = Path.Combine(Folder, "CourseDesk-" + Guid.NewGuid().ToString("N") + ".tmp");
-                try
+                using (var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write,
+                    FileShare.None, 4096, FileOptions.DeleteOnClose))
                 {
-                    using (var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write,
-                        FileShare.None, 4096, FileOptions.DeleteOnClose))
-                    {
-                        stream.WriteByte(0);
-                        stream.Flush(true);
-                    }
+                    stream.WriteByte(0);
+                    stream.Flush(true);
                 }
-                catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
-                {
-                    throw new InvalidOperationException("笔记库无法写入，请检查可用空间或更换文件夹。", error);
-                }
+            }
+            catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
+            {
+                throw new InvalidOperationException("笔记库无法写入，请检查可用空间或更换文件夹。", error);
             }
         }
 

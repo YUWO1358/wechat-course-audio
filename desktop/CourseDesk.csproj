@@ -8,15 +8,16 @@
     <LangVersion>7.3</LangVersion>
     <StartupObject>CourseDesk.Program</StartupObject>
     <DefineConstants>$(DefineConstants);COURSE_DESKTOP</DefineConstants>
-    <Version>0.4.0-preview.18</Version>
+    <Version>0.4.0-preview.19</Version>
     <Product>课程音频转送</Product>
     <AssemblyTitle>课程音频转送</AssemblyTitle>
-    <FileVersion>0.4.0.18</FileVersion>
+    <FileVersion>0.4.0.19</FileVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Company>YUWO1358</Company>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <Copyright>Copyright © 2026 YUWO1358</Copyright>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <SupportPromptFile>$(MSBuildProjectDirectory)\obj\$(Configuration)\$(TargetFramework)\course-support.txt</SupportPromptFile>
     <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
     <AllowedReferenceRelatedFileExtensions>.dll.config</AllowedReferenceRelatedFileExtensions>
     <RestorePackagesPath>$(MSBuildProjectDirectory)\obj\packages</RestorePackagesPath>
@@ -35,6 +36,10 @@
     <Content Include="$(RestorePackagesPath)\org.k2fsa.sherpa.onnx.runtime.win-x64\2.0.4\runtimes\win-x64\native\onnxruntime.dll;$(RestorePackagesPath)\org.k2fsa.sherpa.onnx.runtime.win-x64\2.0.4\runtimes\win-x64\native\sherpa-onnx-c-api.dll"
              Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <EmbeddedResource Include="speech-model.json" LogicalName="CourseDesk.speech-model.json" />
+    <EmbeddedResource Include="package-layout.json" LogicalName="CourseDesk.package-layout.json" />
+    <EmbeddedResource Include="runtime-digests.json" LogicalName="CourseDesk.runtime-digests.json" />
+    <EmbeddedResource Include="$(SupportPromptFile)" LogicalName="CourseDesk.support.txt" />
+    <Content Include="检查运行环境.cmd" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="SpeechNotices.txt" CopyToOutputDirectory="PreserveNewest" />
     <Reference Include="Microsoft.VisualBasic" />
     <Reference Include="System.IO.Compression" />
@@ -54,11 +59,28 @@
     <Content Include="$(PkgMicrosoft_Web_WebView2)\NOTICE.txt" Link="WebView2-NOTICE.txt" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="README.md" Condition="Exists('README.md')" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Invoke-CourseDesk.ps1" CopyToOutputDirectory="PreserveNewest" />
-    <HelperSource Include="..\native\*.cs;..\native\install.ps1" />
+    <HelperSource Include="..\native\*.cs;..\native\install.ps1;..\native\HostRegistration.ps1;..\scripts\FileSet.ps1" />
   </ItemGroup>
+
+  <!-- Custom products are not tracked by CoreClean. Rebuild must regenerate
+       both of them, even when an old output has a newer timestamp. -->
+  <Target Name="CleanCourseDeskGeneratedOutputs" BeforeTargets="CoreClean">
+    <Delete Files="$(SupportPromptFile);$(MSBuildProjectDirectory)\obj\$(Configuration)\$(TargetFramework)\WeChatCourseAudio.exe;$(TargetDir)WeChatCourseAudio.exe" />
+  </Target>
+
+  <Target Name="BuildSupportPrompt" BeforeTargets="PrepareForBuild"
+          Inputs="$(MSBuildProjectDirectory)\ui\prompts.js;$(MSBuildProjectDirectory)\release.mjs;$(MSBuildProjectFullPath)"
+          Outputs="$(SupportPromptFile)">
+    <MakeDir Directories="$(MSBuildProjectDirectory)\obj\$(Configuration)\$(TargetFramework)" />
+    <!-- Pass relative arguments. cmd would expand percent signs inside a quoted checkout path. -->
+    <Exec WorkingDirectory="$(MSBuildProjectDirectory)"
+          Command="node release.mjs --diagnostic-template &quot;obj\$(Configuration)\$(TargetFramework)\course-support.txt&quot;" />
+  </Target>
 
   <Target Name="BuildDesktopHelper" AfterTargets="Build"
           Inputs="@(HelperSource);$(MSBuildProjectFullPath)" Outputs="$(TargetDir)WeChatCourseAudio.exe">
-    <Exec Command="powershell.exe -NoProfile -NonInteractive -File &quot;$(MSBuildProjectDirectory)\..\native\install.ps1&quot; -DesktopOutput &quot;$(TargetDir)WeChatCourseAudio.exe&quot;" />
+    <Exec WorkingDirectory="$(MSBuildProjectDirectory)"
+          Command="powershell.exe -NoProfile -NonInteractive -File &quot;..\native\install.ps1&quot; -DesktopOutput &quot;obj\$(Configuration)\$(TargetFramework)\WeChatCourseAudio.exe&quot;" />
+    <Copy SourceFiles="obj\$(Configuration)\$(TargetFramework)\WeChatCourseAudio.exe" DestinationFiles="$(TargetDir)WeChatCourseAudio.exe" />
   </Target>
 </Project>

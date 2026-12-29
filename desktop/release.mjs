@@ -1,44 +1,73 @@
 // Build self-contained guides. No CDN, remote analytics or file:// module
-// loading. Export only the four named artifacts and the common prompt catalog.
-import { createReadStream } from 'node:fs';
-import { readFile, writeFile, stat } from 'node:fs/promises';
+// loading. Read only the named distribution inputs and the shared prompt catalog.
+import { constants, createReadStream } from 'node:fs';
+import { copyFile, lstat, mkdtemp, readFile, rename, rmdir, unlink, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { join, resolve } from 'node:path';
 import { clients, prompts, promptText, resources, installHelp } from './ui/prompts.js';
 
 const [, , mode, folder, destination] = process.argv;
-if (!folder || !['--guide','--portal','--offline'].includes(mode) || (mode==='--offline' && !destination))
-  throw new Error('Use --guide <bin>, --portal <release>, or --offline <release> <guide output>.');
+// Embed the same human-readable instructions in the EXE. They remain useful
+// if the downloaded guide, a WebView file or the TXT catalog is missing.
+if (mode==='--diagnostic-template' && folder) {
+  const sample={WindowsBuild:12345};
+  const parts=promptText('diagnose',{report:sample}).split(JSON.stringify(sample));
+  if(parts.length!==2) throw new Error('Diagnostic template does not have one report slot.');
+  await writeFile(resolve(folder),parts.join('__COURSEDESK_REPORT__'));
+  process.exit(0);
+}
+if (!folder || !['--guide','--portal','--offline','--guided'].includes(mode) || (['--offline','--guided'].includes(mode) && !destination))
+  throw new Error('Use --guide <bin>, --portal <release>, or --guided/--offline <release> <guide output>.');
 const root=resolve(folder), portal=mode==='--portal',offline=mode==='--offline';
-const showVideo=portal||offline;
+const guided=mode==='--guided',showVideo=portal||offline||guided;
+const edition=portal?'portal':offline?'offline':guided?'guided':'desktop';
 const read=file=>readFile(new URL(file,import.meta.url),'utf8');
 const version=(await read('CourseDesk.csproj')).match(/<Version>([\w.-]+)<\/Version>/)?.[1];
 if (!version) throw new Error('Missing version.');
 const app='wechat-course-audio-desktop-v'+version+'-windows-x64.zip';
 const model='CourseDesk-Qwen3-ASR-0.6B-int8-v1.zip';
 const bundle='CourseDesk-v'+version+'-windows-x64-offline.zip';
+const starter='CourseDesk-v'+version+'-windows-x64-guided.zip';
 const movie='CourseDesk-入门实录.mp4', sub='CourseDesk-入门实录.srt';
+const mediaRoot=portal && destination ? resolve(destination) : root;
 const guide=portal?'下载与使用.html':'开始使用.html', promptFile='AI-功能提示词.txt';
 const hashes=new Map();
-async function measure(name) {
-  const file=join(root,name), sha=createHash('sha256');
-  for await (const block of createReadStream(file)) sha.update(block);
-  const bytes=(await stat(file)).size;
+const lookupFile=path=>lstat(path).catch(e=>{if (e.code!=='ENOENT') throw e;});
+function remember(name,bytes,hash) {
   if (!bytes) throw new Error('Empty file '+name);
-  hashes.set(name,{size:bytes>1048576?(bytes/1048576).toFixed(1)+' MiB':Math.ceil(bytes/1024)+' KiB',hash:sha.digest('hex')});
+  hashes.set(name,{size:bytes>1048576?(bytes/1048576).toFixed(1)+' MiB':Math.ceil(bytes/1024)+' KiB',hash});
 }
+async function measure(name) {
+  const file=join([movie,sub,model].includes(name)?mediaRoot:root,name), sha=createHash('sha256');
+  const first=await lstat(file);
+  if (!first.isFile()) throw new Error('Expected a regular release file: '+name);
+  let bytes=0;
+  for await (const block of createReadStream(file)) {sha.update(block);bytes+=block.length;}
+  const last=await lstat(file);
+  if (bytes!==first.size || bytes!==last.size || first.mtimeMs!==last.mtimeMs || first.ino!==last.ino)
+    throw new Error('Release input changed while reading: '+name);
+  remember(name,bytes,sha.digest('hex'));
+}
+function measureDocument(name,body) {
+  remember(name,Buffer.byteLength(body),createHash('sha256').update(body).digest('hex'));
+}
+const levels={guide:'操作指引',read:'只读查询',control:'查询与控制',connect:'客户端配置'};
+const index=prompts.map((p,i)=>String(i+1).padStart(2,'0')+'　'+p.name+'　·　'+levels[p.level]);
 const catalog=['课程音频转送工作台 v'+version+'  ·  '+prompts.length+' 项 AI 提示词',
   '请选择一条完整提示词，直接复制给自己的 AI。首次接入优先用「开始使用.html」或首页的「下载与 AI 配置」生成本机路径。下方连接示例默认只读。控制录课时，请按需要单独选择查询与控制模式。',
+  '按 Ctrl+F 查找功能名。每条从「请用中文协助我」开始，复制到下一条分隔线前即可。附录可按客户端查找配置。',
+  '目录\n'+index.join('\n'),
   ...prompts.flatMap((p,i)=>['━'.repeat(38)+'\n'+String(i+1).padStart(2,'0')+'　'+p.group+'　/　'+p.name,promptText(p.id)]),
   '附录　其他客户端与权限的连接提示词',
   ...clients.flatMap(([client,name])=>[false,true].filter(c=>client!=='codex'||c).map(control=>
     name+'　/　'+(control?'查询与控制':'只读')+'\n\n'+promptText('connect',{client,control})))];
-if (!offline) await writeFile(join(root,promptFile),'\ufeff'+catalog.join('\n\n').replaceAll('\n','\r\n')+'\r\n');
+const promptBody='\ufeff'+catalog.join('\n\n').replaceAll('\n','\r\n')+'\r\n';
 if (portal) {
-  for (const name of [app,model,movie,sub,promptFile]) await measure(name);
-  if (await stat(join(root,bundle)).catch(()=>false)) await measure(bundle);
-} else if (offline) {
-  for (const name of [model,movie,sub]) await measure(name);
+  for (const name of [app,model,movie,sub]) await measure(name);
+  measureDocument(promptFile,promptBody);
+  for (const name of [starter,bundle]) if (await lookupFile(join(root,name))) await measure(name);
+} else if (showVideo) {
+  for (const name of (offline?[model,movie,sub]:[movie,sub])) await measure(name);
 }
 
 const inlined=async file=>(await read(file)).replace(/^import .*?;\r?\n/gm,'').replace(/^export /gm,'').replaceAll('\r\n','\n');
@@ -83,18 +112,20 @@ const label=name=>hashes.get(name).size;
 const chip=(id,title)=>`<button class="link" data-prompt="${id}">${title} ↗</button>`;
 const sidebar=portal?
   `<aside class="downloads">
-    <a class="button primary" href="${app}" download>下载桌面版 <small>${label(app)}</small></a>
-    <a class="button model" href="${model}" download>离线模型包 <small>${label(model)}</small></a>
-    ${hashes.has(bundle)?`<a class="button bundle" href="${bundle}" download>下载离线整包 <small>约 ${Math.round(parseFloat(label(bundle)))} MiB</small></a>
-    <p>桌面版可按需加装模型。离线整包已含程序、模型和视频，选它即可一次备齐。</p>`:'<p>主程序完整解压。仅在离线安装语音模型时需要第二个文件，保留 ZIP 格式。</p>'}
+    ${hashes.has(starter)?`<a class="button primary" href="${starter}" download>首次使用 · 带教程 <small>${label(starter)}</small></a>`:''}
+    <a class="button${hashes.has(starter)?'':' primary'}" href="${app}" download>标准版 <small>${label(app)}</small></a>
+    ${hashes.has(bundle)?`<a class="button bundle" href="${bundle}" download>离线整包 <small>${label(bundle)}</small></a>`:''}
+    <p>主程序选一份即可。${hashes.has(starter)?'带教程版含实录和字幕。':''}标准版可按需下载模型。${hashes.has(bundle)?'离线整包另含本地模型和教程。':''}</p>
+    <p><a class="model" href="${model}" download>只下载模型 · ${label(model)}</a></p>
     <a href="SHA256SUMS.txt" download>查看 SHA-256 校验清单</a>
   </aside>`:
-  `<aside class="downloads"><b>${offline?'离线整包已解压':'已解压桌面版'}</b><p>在当前文件夹打开 <strong>CourseDesk.exe</strong>。请保留同级的 ui 和 runtimes 文件夹。</p>
+  `<aside class="downloads"><b>${offline?'离线整包已解压':guided?'带教程版已解压':'已解压桌面版'}</b><p>在当前文件夹打开 <strong>CourseDesk.exe</strong>。请保留同级的 ui 和 runtimes 文件夹。</p>
+    ${guided?'<p>向下查看字幕实录。要在本地转写，可在工作台按需下载模型或导入已有的模型 ZIP。</p>':''}
     ${offline?'<p>模型 ZIP 保留原样。要离线转写时，点「下载与 AI 配置 → 本地模型 → 导入离线包」，确认文件后等待校验。</p>':''}
     <a class="button primary" href="#ai">按本机路径配置 AI</a><a href="README.md">完整使用说明</a></aside>`;
 // The first cue of each chapter includes its number and title on a line
 // by itself. Only allow plain chapter titles to be embedded as HTML.
-const chapterData=showVideo?(await readFile(join(root,sub),'utf8')).replaceAll('\r',''):'';
+const chapterData=showVideo?(await readFile(join(mediaRoot,sub),'utf8')).replaceAll('\r',''):'';
 const chapters=Array.from(chapterData.matchAll(/^(\d\d):(\d\d):(\d\d),(\d{3}) --> [^\n]+\n(\d\d)　([\p{L}\p{N} ·]{2,24})\n/gmu),
   ([,h,m,s,ms,n,title])=>`<button class="link" data-jump="${+h*3600+ +m*60+ +s+ +ms/1000}" aria-label="${n} ${title}">${m}:${s}　${title}</button>`);
 const video=showVideo?`<section id="watch">
@@ -108,7 +139,7 @@ const checks=portal?`<details><summary>如何核对下载的文件</summary><p>�
   ${[...hashes.entries()].map(([name,info])=>`<p><b>${name}</b><br><code>${info.hash}</code></p>`).join('')}</details>`:'';
 const page=`<!doctype html>
 <html lang="zh-CN"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8"><meta name="coursedesk-edition" content="${edition}"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; media-src 'self' file:; style-src 'unsafe-inline'; script-src 'sha256-${signature}'; base-uri 'none'; form-action 'none'">
 <title>课程音频转送 · ${portal?'下载与使用':'开始使用'}</title>
 <style>
@@ -127,18 +158,20 @@ section{scroll-margin-top:15px;background:var(--card);border-radius:22px;margin:
 .button{display:flex;width:100%;justify-content:space-between;align-items:center;margin-bottom:10px;padding:12px 16px}
 .button:hover,button:hover:not(.link){box-shadow:0 0 0 2px var(--blue);text-decoration:none}.primary{background:var(--action);color:white;border-color:var(--action)}
 :focus-visible{outline:3px solid var(--blue);outline-offset:3px}button:disabled{opacity:.5;cursor:default}.link{border:0;padding:0}
-.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:26px}.grid div{padding:14px 0 0;border-top:1px solid var(--rule)}.grid p{font-size:15px}
+.startActions{margin-bottom:23px}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:26px}.grid div{padding:14px 0 0;border-top:1px solid var(--rule)}.grid p{font-size:15px}
 .grid span{font-variant-numeric:tabular-nums;color:var(--green);font-weight:600}
 #sample{margin:20px 0;padding:clamp(15px,2vw,24px);background:var(--paper);border-left:4px solid var(--green);border-radius:0 12px 12px 0}
 #sample .bar{gap:12px;margin:8px 0}#sample [data-answer]{min-width:80px;font-variant-numeric:tabular-nums}
 #sample [aria-pressed=true]{border-color:var(--action);background:var(--action);color:white}
 #sample [role=status]{color:var(--ink);margin:0}#sample .source{margin:12px 0 0;font-size:14px}#sampleReplay{background:transparent;margin-left:8px}
-.promptView{border-top:1px solid var(--rule);margin-top:18px;padding-top:17px}.promptFields{display:grid;grid-template-columns:1.25fr 1fr;gap:17px}
+.promptView{border-top:1px solid var(--rule);margin-top:18px;padding-top:17px}.promptFields{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:17px}
+.promptFields label,select,input,textarea{min-width:0;max-width:100%}select{text-overflow:ellipsis}code{overflow-wrap:anywhere}
 label,summary{font-size:15px;font-weight:600}label{display:block;margin-bottom:12px}select,input,textarea{display:block;width:100%;font-size:15px;font-weight:400;margin-top:5px}
 textarea{min-height:190px;line-height:1.8;resize:vertical;padding:15px 18px;background:var(--paper)}.promptButtons{justify-content:flex-end;gap:13px;margin-top:16px}.promptResult{margin-right:auto;color:var(--green)}.promptTotal{float:right;color:var(--muted);font-weight:400}.promptInfo{font-size:14px;margin:0 0 12px}
 details{border-top:1px solid var(--rule);padding-top:15px;margin-top:20px}summary{cursor:pointer}.jump{margin-top:14px;gap:6px 24px}.jump button{font-size:15px;font-variant-numeric:tabular-nums}video{display:block;max-height:76vh;width:100%;background:#101921;border-radius:13px;aspect-ratio:16/9}
 footer{font-size:14px;color:var(--muted);padding:5px 0 34px}footer a{margin-right:18px}
 @media(max-width:750px){header{padding-block:14px;font-size:14px}.hero,.grid,.promptFields{grid-template-columns:1fr;gap:13px}main,header,footer{width:94vw}.hero{background:var(--card)}p{font-size:15px}button{max-width:100%}section{border-radius:14px}nav{gap:15px}.grid div{padding-top:9px}.downloads{padding:14px}.promptFields{gap:0}textarea{font-size:14px}.promptButtons{justify-content:start}}
+@media(max-width:480px){header nav{display:grid;width:100%;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px 12px}header nav a{padding-block:5px}.promptResult:not(:empty){flex-basis:100%}.promptButtons .primary{flex:1}}
 </style></head>
 <body>
 <header><b><span>CourseDesk</span> 课程音频转送</b><nav><a href="#steps">开始使用</a><a href="#ai">AI 提示词</a>${showVideo?'<a href="#watch">实录教学</a>':''}<a href="#study">教材示例</a><a href="#more">安装帮助</a><a href="#issues">安装问题</a></nav></header>
@@ -149,25 +182,27 @@ footer{font-size:14px;color:var(--muted);padding:5px 0 34px}footer a{margin-righ
   <p>识别课次，核对录音缺口，按顺序整理。已经存好的 WAV 可以直接补稿，微信原文和本地转写分别保留。</p>
   <div class="bar"><a href="#ai">使用 ${prompts.length} 条 AI 提示词 ↓</a>${showVideo?'<a href="#watch">看字幕实录 ↓</a>':'<a href="#steps">选转写方式 ↓</a>'}</div>
 </div>${sidebar}</section>
-<section id="steps"><div class="eyebrow">开始使用</div><h2>先选课程库，再选转写方式</h2>
-<p>升级前先完成任务，退出旧版。将主程序完整解压到新的固定文件夹，打开 <strong>CourseDesk.exe</strong>，在首页「下载与 AI 配置」选择笔记库。新装默认「跟随系统」，正常联网就能开始。首次录课建议先试一节短课。</p>
+<section id="steps"><div class="eyebrow">开始使用</div><h2>先选笔记库，再选转写方式</h2>
+<p>升级前先结束任务，退出旧版。将主程序完整解压到新的固定文件夹，双击「检查运行环境.cmd」，再打开 <strong>CourseDesk.exe</strong>。在首页「下载与 AI 配置」选择笔记库。新装默认「跟随系统」，正常联网就能开始。</p>
+<div class="bar startActions">${chip('install','先让 AI 帮我安装')}${chip('transfer','从原电脑迁移笔记库')}${chip('diagnose','程序打不开')}</div>
 <div class="grid">
   <div><span>01　已有录音</span><h3>直接补缺失原文</h3><p>安装模型后到「课程库」选择一门课。在「已有录音」中选整课或一讲，点「补缺失原文」。保留已录 WAV 和微信稿。录音须有工作台可核对的课次和时间记录。</p>${chip('missing','获取补稿提示词')}</div>
   <div><span>02　新录课程</span><h3>识别、选课、整理</h3><p>在内置浏览器登录，打开回放或目录，点「识别课程」。核对课次后选择微信、微信优先并本地补稿，或同济回放的独立本地转写。点「开始整理」。</p>${chip('hybrid','获取整课提示词')}</div>
   <div><span>03　复习</span><h3>查原文，听原音</h3><p>在「录制任务」看转写进度。重启后可点「继续转写」。进入「笔记库」，输入关键词，按来源筛选。点击命中的段落回听，可切换到 1.5 倍。微信稿缺时间时从片段开头试听。</p>${chip('search','获取回听提示词')}</div>
 </div></section>
 <section id="ai"><div class="eyebrow">我的 AI　/　${prompts.length} 项功能</div><h2>选一项任务，复制给自己的 AI</h2>
-<p>首次使用先选「连接我的 AI」。到工作台首页也可以按当前电脑的真实路径生成配置。MCP 是让 AI 调用软件工具的协议。需要支持本地 stdio 的客户端。普通网页聊天可提供操作指引。</p>
+<p>让 AI 帮忙安装时先选「首次安装或升级」。程序已能打开，再选「连接我的 AI」，默认只读。在工作台可以填入或移除这台电脑的程序路径。目录含 Windows 用户名时建议先隐去。MCP 是让 AI 调用软件工具的协议，需要支持本机标准输入输出（stdio）的客户端。普通网页聊天可提供操作指引。</p>
 <div id="promptBox"></div><noscript>浏览器未运行脚本，请使用下方的完整 TXT。</noscript>
-<div class="bar"><a href="${promptFile}" download>下载全部提示词 · TXT</a>${chip('verify','检查 AI 连接')}</div>
+<div class="bar"><a href="${promptFile}" download>下载全部提示词 · TXT</a>${chip('verify','检查 AI 连接')}${chip('catalog','只读查课表')}${chip('pilot','先试录一讲')}</div>
 <details><summary>如何检查接入结果</summary><p>先在工作台「设置 → 连接 AI 客户端 → 接入与自检」验证本机服务。再让你的 AI 调用 mcp_status 核对版本和权限。需要它帮忙录课时，选择查询与控制，并由你在工作台开启「本机 MCP 控制」。新版换目录后记得更新客户端路径。</p>
 <p>只将控制权限交给可信客户端。提示词中若有路径或课名，复制前先核对。课程名、进度和文件信息可能进入 AI 对话。请自己完成登录，不提供密码或验证码。</p></details>
 </section>
 ${video}
 <section id="more"><div class="eyebrow">安装帮助</div><h2>只安装这次要用的组件</h2>
 <p><strong>正常联网即可</strong>　首次使用保留「跟随系统」，无需额外配置网络。升级保留原有偏好。遇到问题时再看<a href="#issues">安装排障</a>。</p>
-<p><strong>桌面版</strong>　需要 64 位 Windows、.NET Framework 4.8 及 WebView2。缺少组件时可从下方官方入口获取。可信的解压目录中可以运行只读检查 <code>.\\Test-CourseDesk.ps1 -Json</code>，核对文件清单和运行环境。脚本受限时可让 AI 手工检查。</p>
-<p><strong>本地转写</strong>　打开「下载与 AI 配置 → 本地模型」，在线下载，或导入分发包里的原始模型 ZIP。校验后可断网识别已录音频。引擎使用本机 CPU，无需 API 密钥。加载失败时同时检查 x64 VC++ 运行库。${chip('model','获取模型提示词')}</p>
+<p><strong>桌面版</strong>　面向 Windows 10/11 x64，需要 .NET Framework 4.8 及 WebView2。完整解压后双击「检查运行环境.cmd」，可直接预览和复制带结果的排障提示词。也可以在「下载与 AI 配置 → 首次使用」里检查。只读检查核对程序文件和组件，不会打开课程或更改电脑设置。${chip('diagnose','检查运行环境')}</p>
+<details><summary>工作台打不开时，如何让 AI 读取检查结果</summary><p>从可信解压目录运行 <code>.\\CourseDesk.exe --diagnose-json | ConvertFrom-Json</code>。若程序未能启动，可在核对脚本来源且本机策略允许时使用 <code>.\\Test-CourseDesk.ps1 -Json</code>。不必更改执行策略。FilesMatch 只表示程序文件与包内清单一致，下载来源还需单独核对。</p></details>
+<p><strong>本地转写</strong>　自检会试加载本地识别引擎，无需先下载模型。打开「下载与 AI 配置 → 本地模型」，在线下载，或导入分发包里的原始模型 ZIP。校验后可断网识别已录音频。引擎使用本机 CPU，无需 API 密钥。加载失败时同时检查 x64 VC++ 运行库。${chip('model','获取模型提示词')}</p>
 <p><strong>微信转写</strong>　准备已登录的微信输入法 AI 录音笔、Windows 简体中文文字识别和 VB-CABLE，保持录音笔窗口可见。微信录课会临时切换音频设备，自动导出原文会替换剪贴板。请关闭其他有声应用。${chip('wechatSetup','获取环境提示词')}</p>
 <div class="bar">${resources.map(([title,url])=>`<a target="_blank" rel="noopener noreferrer" href="${url}">${title} ↗</a>`).join('')}</div>
 ${checks}
@@ -197,10 +232,67 @@ ${chip('textbook','获取教材整理提示词')}
 <a href="https://huggingface.co/csukuangfj2/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25/tree/68818b2313fe77bd06f6a7c5068ff3ef59d02b8a" rel="noreferrer">ONNX 模型来源</a><a href="https://github.com/k2-fsa/sherpa-onnx" rel="noreferrer">sherpa-onnx</a></footer>
 <script>${logic}</script></body></html>
 `;
-const output=offline?resolve(destination):join(root,guide);
-await writeFile(output,page);
-if (portal) {
-  await measure(guide);
-  await writeFile(join(root,'SHA256SUMS.txt'),[...hashes.entries()].map(([name,info])=>info.hash+'  '+name).join('\n')+'\n');
+const output=offline||guided?resolve(destination):join(root,guide);
+if (offline || guided) await writeFile(output,page);
+else {
+  const files=new Map([[promptFile,promptBody],[guide,page]]);
+  if (portal) {
+    measureDocument(guide,page);
+    files.set('SHA256SUMS.txt',[...hashes.entries()].map(([name,info])=>info.hash+'  '+name).join('\n')+'\n');
+  }
+  await publishDocuments(files);
 }
 console.log(output);
+
+// The standalone --portal command must also preserve an existing download
+// page when input validation, writing or replacement fails. No ZIP is edited.
+async function publishDocuments(files) {
+  const work=await mkdtemp(join(root,'.course-docs-'));
+  const changes=[];
+  const exclusive=constants.COPYFILE_EXCL;
+  try {
+    for (const [name,body] of files) {
+      const current=await lookupFile(join(root,name));
+      if (current && (!current.isFile() || !(current.mode&0o222)))
+        throw new Error('Cannot update guide file: '+name);
+      await writeFile(join(work,name),body,{flag:'wx'});
+    }
+    for (const name of files.keys()) {
+      const dest=join(root,name), backup=join(work,name+'.previous');
+      const item={name,dest,backup};
+      changes.push(item);
+      if (await lookupFile(dest)) {
+        await rename(dest,backup);
+        item.saved=true;
+      }
+      await copyFile(join(work,name),dest,exclusive);
+      item.placed=true;
+    }
+  } catch (error) {
+    const failures=[];
+    for (const item of changes.reverse()) {
+      try {
+        if (item.placed) {
+          if (!(await lstat(item.dest)).isFile() || await readFile(item.dest,'utf8')!==files.get(item.name))
+            throw Error('Destination changed: '+item.name);
+          await unlink(item.dest);
+        }
+        if (item.saved) {
+          await copyFile(item.backup,item.dest,exclusive);
+          await unlink(item.backup);
+          item.saved=false;
+        }
+      } catch (e) { failures.push(e); }
+    }
+    if (failures.length) throw new AggregateError([error,...failures],'Recovery files retained in '+work);
+    throw error;
+  } finally {
+    // A failed recovery retains its .previous files. Never remove a directory tree.
+    for (const name of files.keys()) await unlink(join(work,name)).catch(e=>{
+      if (e.code!=='ENOENT') console.warn('Temporary document retained:',name);
+    });
+    if (!changes.some(item=>item.saved)) await rmdir(work).catch(()=>{});
+  }
+  for (const item of changes) if (item.saved) await unlink(item.backup);
+  if (changes.some(item=>item.saved)) await rmdir(work);
+}

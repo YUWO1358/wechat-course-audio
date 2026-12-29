@@ -9,10 +9,10 @@ import { chromium } from 'playwright-core';
 
 const extension = fileURLToPath(new URL('../dist', import.meta.url));
 const scratch = fileURLToPath(new URL('./.run', import.meta.url));
-const coursesOnly = process.env.WECHAT_SMOKE_COURSES_ONLY === '1';
+const coursesOnly = process.argv.includes('--courses-only') || process.env.WECHAT_SMOKE_COURSES_ONLY === '1';
 const preview = process.env.WECHAT_SMOKE_PREVIEW === '1';
 const simulatedRoute = { monitorDeviceId: 'test-monitor', cableDeviceId: 'test-cable', monitorVolume: 1 };
-const channels = process.argv.slice(2);
+const channels = process.argv.slice(2).filter(arg => arg !== '--courses-only');
 const testChannels = channels.length ? channels : ['chrome', 'msedge'];
 assert.ok(testChannels.every((channel) => ['chrome', 'msedge'].includes(channel)),
   '请指定 chrome 或 msedge。');

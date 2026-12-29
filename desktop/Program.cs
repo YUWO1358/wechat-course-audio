@@ -17,6 +17,76 @@ namespace CourseDesk
         [STAThread]
         public static int Main(string[] args)
         {
+            if (args.Length == 1 && args[0] == "--check-window") return WindowCheck.Probe();
+            if (args.Length == 1 && args[0] == "--check-speech-runtime") return SpeechRuntimeCheck.Probe();
+            // Do not require the WebView2 bindings to diagnose a missing DLL.
+            if (args.Length == 1 && (args[0] == "--diagnose" || args[0] == "--diagnose-json" || args[0] == "--diagnose-prompt"))
+                return PackageCheck.Run(args[0]);
+            if (args.Length == 0 || (args.Length == 1 && args[0] == "--controlled"))
+            {
+                var missing = PackageCheck.MissingStartupFile();
+                if (missing != null)
+                {
+                    if (args.Length == 0) MessageBox.Show("启动文件缺失或无法读取。\n" + missing +
+                        "\n请完整解压到新目录，再打开「检查运行环境.cmd」。原笔记库无需移动。", "课程音频转送");
+                    return 2;
+                }
+            }
+            bool interactive = args.Length == 0 || args.Length == 1 && args[0] == "--controlled";
+            bool testing = args.Length == 1 && args[0].StartsWith("--self-test", StringComparison.Ordinal);
+            if ((interactive || testing) && WindowCheck.LongPath && WindowCheck.Check() == "failed")
+            {
+                if (args.Length == 0) WindowCheck.Explain();
+                return 3;
+            }
+            try { return Run(args); }
+            catch (Exception error) when (args.Length == 0 || (args.Length == 1 && args[0] == "--controlled"))
+            {
+                // A wrong-architecture binding or blocked profile can fail in
+                // the constructor, before the window's Loaded handler exists.
+                if (args.Length == 0) MessageBox.Show(StartupError(error), "课程音频转送",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                return 2;
+            }
+        }
+
+        internal static string UserDataRoot()
+        {
+            var profile = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData,
+                Environment.SpecialFolderOption.DoNotVerify);
+            // Avoid creating profiles under the arbitrary working directory of
+            // an MCP client if Windows cannot resolve the user data directory.
+            if (String.IsNullOrWhiteSpace(profile) || !Path.IsPathRooted(profile) ||
+                !Path.GetPathRoot(profile).EndsWith(@"\", StringComparison.Ordinal))
+                throw new UnauthorizedAccessException();
+            return Path.Combine(profile, "WeChatCourseDesk");
+        }
+
+        internal static string StartupError(Exception error)
+        {
+            Exception cause = error.GetBaseException();
+            int code = cause.HResult & 0xffff;
+            string next;
+            if (cause is UnauthorizedAccessException || cause is System.Security.SecurityException || code == 5)
+                next = "请核对当前账户能否访问应用数据目录、解压目录和笔记库。请勿改用管理员身份录课。";
+            else if (cause is PathTooLongException || code == 206)
+                next = "目录路径过长。请将安装包完整解压到层级较浅的新目录。";
+            else if (code == 112 || code == 39)
+                next = "磁盘空间不足。请为应用数据和笔记库留出可用空间。";
+            else if (cause.GetType().Name == nameof(WebView2RuntimeNotFoundException) ||
+                cause is NotImplementedException || cause is NotSupportedException)
+                next = "请按「开始使用.html」里的微软官方入口核对 Edge WebView2 运行时和版本。";
+            else if (cause is BadImageFormatException || cause is DllNotFoundException || cause is FileLoadException ||
+                cause is FileNotFoundException || code == 126 || code == 193)
+                next = "无法加载程序组件。请核对 Windows x64 和程序文件，完整解压到新目录。";
+            else next = "请核对安装文件、应用数据目录与运行时。";
+            return "工作台未能启动（0x" + cause.HResult.ToString("X8") + "）。\n" + next +
+                "\n可双击「检查运行环境.cmd」预览排障提示词，原笔记库无需移动。";
+        }
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private static int Run(string[] args)
+        {
             if (args.Length == 1 && args[0] == "--speech-worker") return SpeechWorker.Run();
             if (args.Length == 1 && args[0] == "--mcp") return DeskMcp.Run();
             if (args.Length == 1 && args[0] == "--mcp-control") return DeskMcp.Run(true);
@@ -34,7 +104,11 @@ namespace CourseDesk
             {
                 if (!test && !first)
                 {
-                    if (created || otherVersion) MessageBox.Show("另一个版本正在运行。请先确认录音和笔记已保存，退出原窗口后再启动新版。", "课程音频转送");
+                    if (created || otherVersion)
+                    {
+                        if (controlled) return 2;
+                        MessageBox.Show("另一个版本正在运行。请先确认录音和笔记已保存，退出原窗口后再启动新版。", "课程音频转送");
+                    }
                     else bringToFront.Set();
                     return 0;
                 }
@@ -77,6 +151,7 @@ namespace CourseDesk
         private SpeechService speech;
         private bool closing, closed, routed, capturing, finishing;
         private Task releasing;
+        private CancellationTokenSource libraryCheck;
         private int generation, context;
         private int capturedGeneration;
         private string capturedPage;
@@ -111,7 +186,7 @@ namespace CourseDesk
             controlRequested = controlled || controlTest;
             lectureRate = probeRate;
             root = test ? Path.GetFullPath(Path.Combine("tests", ".run", "desktop-" + Guid.NewGuid().ToString("N")))
-                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WeChatCourseDesk");
+                : Program.UserDataRoot();
             Title = "课程音频转送";
             Width = Math.Min(1360, SystemParameters.WorkArea.Width);
             Height = Math.Min(860, SystemParameters.WorkArea.Height);
@@ -125,8 +200,9 @@ namespace CourseDesk
             var starting = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center };
             var ink = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0, 108, 230));
-            starting.Children.Add(new TextBlock { Text = "正在打开工作台", FontSize = 18,
-                Foreground = ink, TextAlignment = TextAlignment.Center });
+            var openingLabel = new TextBlock { Text = "正在打开工作台", FontSize = 18,
+                Foreground = ink, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, MaxWidth = 440 };
+            starting.Children.Add(openingLabel);
             starting.Children.Add(new ProgressBar { IsIndeterminate = true, Foreground = ink, Height = 3, Width = 180,
                 Margin = new Thickness(0, 16, 0, 0), BorderThickness = new Thickness(0) });
             opening.Child = starting;
@@ -134,8 +210,9 @@ namespace CourseDesk
             Content = grid;
             Loaded += async (sender, e) =>
             {
+                _ = WatchStartup(openingLabel);
                 try { await Initialize(); }
-                catch (Exception error) { Fail(error.Message + "\n请确认已解压整个文件夹并安装 Edge WebView2 运行时。"); }
+                catch (Exception error) { Fail(Program.StartupError(error)); }
             };
             recorder.Interrupted += message => Dispatcher.BeginInvoke(new Action(() => Interrupt(message)));
             StateChanged += (sender, e) => UpdateTray();
@@ -149,6 +226,7 @@ namespace CourseDesk
                 if (routed && !test && MessageBox.Show(this, "关闭会结束本次录音，尚未导出的摘要请到微信查看。确定退出吗？",
                     Title, MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
                 closing = true;
+                libraryCheck?.Cancel();
                 speech?.Dispose();
                 CloseControls();
                 CloseCatalogue();
@@ -214,6 +292,19 @@ namespace CourseDesk
             tray = null;
         }
 
+        private async Task WatchStartup(TextBlock label)
+        {
+            await Task.Delay(15000);
+            if (closing || opening.Visibility != Visibility.Visible) return;
+            if (!test)
+            {
+                label.Text = "首次启动可能需要一些时间。若仍未打开，可双击安装目录里的「检查运行环境.cmd」。";
+                await Task.Delay(45000);
+                if (closing || opening.Visibility != Visibility.Visible) return;
+            }
+            Fail("工作台未能完成加载。请核对 WebView2 运行时及安装文件，打开「检查运行环境.cmd」查看结果。");
+        }
+
         private void Fail(string message)
         {
             if (closed || closing) return;
@@ -249,8 +340,7 @@ namespace CourseDesk
             browserFaulted = true;
             rebuilding = InitializeBrowser();
             Ui.Navigate(Home);
-            await Task.Delay(15000);
-            if (!closing && opening.IsVisible) Fail("工作台未能完成加载。请检查是否完整解压了桌面包。");
+
         }
 
         private static bool Allowed(string value, bool platform)
@@ -334,6 +424,9 @@ namespace CourseDesk
 
         private async Task<object> Request(string action, Map data)
         {
+            if (libraryCheck != null && (action == "folder" || action == "route" || action == "audioOpen" ||
+                action == "speechRecognize" || action == "prepareLibraryTransfer"))
+                throw new InvalidOperationException("请先完成或停止迁移校验。");
             switch (action)
             {
                 case "appearance":
@@ -343,12 +436,14 @@ namespace CourseDesk
                     minimizeToTray = data.TryGetValue("enabled", out var trayEnabled) && trayEnabled is true;
                     UpdateTray();
                     break;
+                case "appReady": opening.Visibility = Visibility.Collapsed; break;
                 case "init":
-                    opening.Visibility = Visibility.Collapsed;
                     return new { folder = vault.Folder, test, lectureRate, controlTest, controlRequested,
                         version = "v" + DeskMcp.Version, mcpCommand = McpConnection.Binary };
                 case "testMcpConnection":
                     return await McpConnection.Test((bool)data["control"]);
+                case "checkEnvironment":
+                    return await Task.Run(() => PackageCheck.Inspect());
                 case "controlReady":
                     StartControls();
                     break;
@@ -445,6 +540,24 @@ namespace CourseDesk
                 case "speechListen": return await Task.Run(() => vault.Listen(data));
                 case "open": if (!test) vault.Open(); break;
                 case "checkFolder": vault.CheckWritable(); break;
+                case "stopLibraryTransfer": libraryCheck?.Cancel(); break;
+                case "prepareLibraryTransfer":
+                    if (routed || capturing || finishing || channels.Count != 0 || speech.Busy)
+                        throw new InvalidOperationException("请先结束录制，暂停转写后再生成迁移校验。");
+                    if (vault.PendingCount() != 0)
+                        throw new InvalidOperationException("请先核对并处理待补存笔记。换电脑后无法解开当前用户的暂存文件。");
+                    using (var transferStop = new CancellationTokenSource())
+                    {
+                        libraryCheck = transferStop;
+                        try
+                        {
+                            return await Task.Run(() => vault.PrepareTransfer((string)data["folder"], transferStop.Token,
+                                progress => Dispatcher.BeginInvoke(new Action(() => Send(progress)))));
+                        }
+                        catch (OperationCanceledException) { return new { stopped = true }; }
+                        catch (Exception) { throw new InvalidOperationException("迁移校验未完成。请核对笔记库位置、读取权限和磁盘空间，再重试。"); }
+                        finally { libraryCheck = null; }
+                    }
                 case "studyInventory": return await Task.Run(() => vault.StudyInventory(data));
                 case "writeStudy": return await Task.Run(() => vault.WriteStudy(data));
                 case "readStudy": return await Task.Run(() => vault.ReadStudy(data));

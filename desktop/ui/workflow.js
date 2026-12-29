@@ -1,6 +1,6 @@
-import { recordAudio } from './audio.js?v=0.4.0.18';
-import { lastRecording } from './history.js?v=0.4.0.18';
-import { estimate, time } from './study.js?v=0.4.0.18';
+import { recordAudio } from './audio.js?v=0.4.0.19';
+import { lastRecording } from './history.js?v=0.4.0.19';
+import { estimate, time } from './study.js?v=0.4.0.19';
 
 export function resumableTask(raw, courses) {
   const last = lastRecording(raw, courses, time);

@@ -844,6 +844,152 @@ test('跨课程搜索按原目录读取正确的音频，切换微信与本地�
   assert.equal(await page.locator('audio').getAttribute('src'),null);
 });
 
+test('迁移校验只在确认后读取当前库，支持中途停止和按结果复核',async t=>{
+  const page=await setup(t,{width:640,height:410,vault:true});
+  await page.evaluate(()=>{
+    const post=window.chrome.webview.postMessage;
+    window.chrome.webview.postMessage=m=>{
+      if(m.action==='prepareLibraryTransfer'){
+        window.fixture.calls.push(m);
+        window.fixture.scan=m;
+        window.fixture.send({type:'transferProgress',added:1,verified:2,skipped:0});
+      }else if(m.action==='stopLibraryTransfer'){
+        window.fixture.reply(window.fixture.scan,{stopped:true});
+        window.fixture.reply(m);
+      }else post(m);
+    };
+  });
+  const scans=()=>page.evaluate(()=>window.fixture.calls.filter(m=>m.action==='prepareLibraryTransfer'));
+  await click(page,'#openHub');
+  const btn='#prepareLibraryTransfer';
+  assert.equal((await scans()).length,0);
+  page.once('dialog',d=>d.dismiss());
+  await click(page,btn);
+  assert.equal((await scans()).length,0);
+  page.once('dialog',d=>d.accept());
+  await click(page,btn);
+  assert.equal((await scans())[0].folder,'模拟课程库');
+  assert.match(await page.locator('#transferStatus').innerText(),/新增 1 份，已核对 2 份/);
+  assert.equal(await page.locator(btn).innerText(),'停止校验');
+  await click(page,btn);
+  assert.match(await page.locator('#transferStatus').innerText(),/已停止/);
+  page.once('dialog',d=>d.accept());
+  await click(page,btn);
+  await page.evaluate(()=>window.fixture.reply(window.fixture.scan,{added:2,verified:2,skipped:1}));
+  assert.match(await page.locator('#transferStatus').innerText(),/跳过 1 项.*保留原库/);
+  assert.ok(await page.locator('#setupHub').evaluate(d=>d.scrollWidth<=d.clientWidth+1));
+  await page.getByRole('button',{name:'换机指引'}).click();
+  assert.equal(await page.locator('#promptTask').inputValue(),'transfer');
+  assert.match(await page.locator('#promptText').inputValue(),/生成迁移校验/);
+  assert.doesNotMatch(await page.locator('#promptText').inputValue(),/模拟课程库/);
+});
+
+test('小屏和高缩放下能直接检查环境、复制提示词，结果只附在指定任务',async t=>{
+  const page=await setup(t,{width:640,height:410});
+  await page.evaluate(()=>{
+    const post=window.chrome.webview.postMessage;
+    window.chrome.webview.postMessage=m=>{
+      if(m.action!=='checkEnvironment')return post(m);
+      window.fixture.calls.push(m);
+      const report={Version:'0.4.0-preview.19',FilesMatch:false,Architecture:'AMD64',WindowsBuild:19045,
+        FilesChecked:48,InventoryIssue:'',Summary:'检查完成 · 敏感示例',MissingOrChanged:['私有路径']};
+      queueMicrotask(()=>window.fixture.reply(m,report));
+    };
+  });
+  const onScreen=async selector=>{
+    const rect=await page.locator(selector).boundingBox();
+    const {width,height}=page.viewportSize();
+    assert.ok(rect && rect.x>=0 && rect.y>=0 && rect.x+rect.width<=width && rect.y+rect.height<=height,selector+JSON.stringify(rect));
+  };
+  await onScreen('#openHub');
+  await click(page,'#openHub');
+  await onScreen('#checkEnvironment');
+  assert.equal(await page.evaluate(()=>window.fixture.calls.filter(m=>m.action==='checkEnvironment').length),0);
+  await click(page,'#checkEnvironment');
+  await click(page,'#promptWithCheck');
+  const text=page.locator('#promptText');
+  assert.match(await text.inputValue(),/"ProblemCount":1/);
+  assert.doesNotMatch(await text.inputValue(),/敏感示例|私有路径/);
+  await page.locator('#promptTask').selectOption('install');
+  assert.doesNotMatch(await text.inputValue(),/ProblemCount/);
+  await page.locator('#promptTask').selectOption('connect');
+  for(const [width,height] of [[640,410],[800,480],[960,540],[1024,600],[1280,720]]){
+    await page.setViewportSize({width,height});
+    await page.locator('#setupHub').evaluate(el=>{el.scrollTop=0;});
+    await onScreen('#copyPrompt');
+    assert.ok(await page.locator('#setupHub').evaluate(d=>d.scrollWidth<=d.clientWidth+1));
+  }
+  await click(page,'#closeHub');
+  assert.ok(await page.evaluate(()=>!window.fixture.calls.some(m=>['start','route','speechInstall','open','speechRecognize'].includes(m.action))));
+});
+
+test('切换客户端会回到只读，单讲和排障不继承路径与授权，剪贴板被禁时可手动复制',async t=>{
+  const page=await setup(t,{width:900,height:600});
+  await page.evaluate(()=>{
+    Object.defineProperty(navigator,'clipboard',{value:{writeText(){throw Error('blocked');}}});
+    document.execCommand=()=>{throw Error('unavailable');};
+  });
+  await click(page,'#openHub');await click(page,'#tab-prompts');
+  const access=page.locator('#promptAccess'),client=page.locator('#promptClient'),task=page.locator('#promptTask');
+  const text=page.locator('#promptText');
+  await access.selectOption('control');
+  assert.match(await text.inputValue(),/--mcp-control/);
+  await client.selectOption('copilot');
+  assert.equal(await access.inputValue(),'read');
+  assert.match(await text.inputValue(),/mcp-config\.json[\s\S]+"mcpServers"/);
+  assert.doesNotMatch(await text.inputValue(),/--mcp-control/);
+  await access.selectOption('control');
+  await task.selectOption('onlyOne');
+  await page.locator('#promptCourse').fill('示例课程丙');
+  await page.locator('#promptRange').fill('第八讲');
+  assert.match(await text.inputValue(),/第八讲.*禁止扩大/);
+  await click(page,'#copyPrompt');
+  assert.match(await page.locator('.promptResult').innerText(),/Ctrl\+C/);
+  assert.equal(await text.evaluate(n=>n.selectionEnd-n.selectionStart), (await text.inputValue()).length);
+  await task.selectOption('connect');
+  assert.equal(await access.inputValue(),'read');
+  assert.doesNotMatch(await text.inputValue(),/示例课程丙|第八讲/);
+  await page.locator('#promptSearch').fill('  单讲　补稿');
+  assert.equal(await task.inputValue(),'onlyOne');
+  assert.equal(await page.locator('#promptRange').inputValue(),'');
+  await page.locator('#promptSearch').fill('没有这种操作的关键词');
+  assert.ok(await page.locator('#copyPrompt').isDisabled());
+  assert.equal(await text.inputValue(),'');
+  await page.locator('#promptSearch').fill('');
+  await task.selectOption('connect');
+  await access.selectOption('control');
+  await click(page,'#closeHub');
+  await click(page,'#openHub');await click(page,'#tab-prompts');
+  assert.equal(await access.inputValue(),'read');
+  assert.doesNotMatch(await text.inputValue(),/--mcp-control/);
+  await task.selectOption('onlyOne');
+  assert.equal(await page.locator('#promptCourse').inputValue(),'');
+  assert.equal(await page.locator('#promptRange').inputValue(),'');
+  await click(page,'#closeHub');
+  await click(page,'#settings');await click(page,'#mcpSetupOpen');
+  assert.equal(await page.locator('#mcpMode').inputValue(),'read');
+  await page.locator('#mcpMode').selectOption('control');
+  await click(page,'#mcpClose');await click(page,'#mcpSetupOpen');
+  assert.equal(await page.locator('#mcpMode').inputValue(),'read');
+});
+
+test('系统盘不允许保存录课断点时，在接触录音和音频设备之前报告失败',async t=>{
+  const course={url:school+'livingroom?course_id=12&sub_id=1&tenant_code=1',title:'测试 2026-09-01第1-2节',group:'测试',duration:100};
+  const page=await setup(t,{courses:[course],vault:true});
+  await page.evaluate(()=>{
+    const original=Storage.prototype.setItem;
+    Storage.prototype.setItem=function(k,v){
+      if (k==='recentTask') throw new DOMException('full','QuotaExceededError');
+      return original.call(this,k,v);
+    };
+  });
+  await page.locator('.lesson input[type=checkbox]').first().check();
+  await page.locator('#save').check();
+  await click(page,'#record');
+  await page.waitForFunction(()=>document.getElementById('notice').textContent.includes('尚未开录'));
+  assert.ok(await page.evaluate(()=>!window.fixture.calls.some(m=>['start','route','transfer','navigate'].includes(m.action))));
+});
+
 test('工作台内的配置提示词切换模式后只复制当前功能，支持小窗口和深色模式',async t=>{
   const page=await setup(t,{width:820,height:600});
   await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{

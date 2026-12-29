@@ -224,7 +224,7 @@ namespace CourseDesk
                         }
                         catch (Exception) { issues.Add("draft"); }
                     }
-                    Action<Map, bool> inspect = (part, legacy) =>
+                    Action<Map, bool, string, string> inspect = (part, legacy, receiptPath, raw) =>
                     {
                         string id = Key(part, "audioId"), lesson = Key(part, "lessonId");
                         if (!keys.Contains(lesson) || !used.Add(id)) return;
@@ -233,10 +233,28 @@ namespace CourseDesk
                         var row = new Map { ["lessonId"] = lesson, ["from"] = start, ["to"] = end, ["audioId"] = id,
                             ["duration"] = legacy ? 0 : Number(part, "duration"), ["legacy"] = legacy, ["valid"] = false };
                         clips.Add(row);
-                        if (!waves.TryGetValue(id, out var wave)) { row["issue"] = "missing"; return; }
-                        var status = InspectWave(wave, id);
+                        string localId = id;
+                        if (!waves.TryGetValue(id, out var wave))
+                        {
+                            row["issue"] = "missing";
+                            if (legacy || !File.Exists(ProofPath(receiptPath))) return;
+                            var name = LocalName(Field(part, "name"));
+                            if (!named.TryGetValue(name, out localId) || used.Contains(localId)) return;
+                            wave = waves[localId];
+                            row["issue"] = "changed";
+                            if (!CheckTransfer(receiptPath, raw, part, wave.FullName, localId, false, default)) return;
+                            // The local file identity remains mandatory for playback and new
+                            // writes. Old checkpoints and WeChat drafts use the source receipt.
+                            row["receiptId"] = id;
+                            row["receiptStamp"] = Convert.ToInt64(part["modified"]) + "-" + Convert.ToInt64(part["bytes"]);
+                            row["audioId"] = localId;
+                            row.Remove("issue");
+                            used.Add(localId);
+                        }
+                        var status = InspectWave(wave, localId);
                         if (status == null || !legacy && (Convert.ToInt64(part["bytes"]) != (long)status["bytes"] ||
-                            Convert.ToInt64(part["modified"]) != (long)status["modified"])) { row["issue"] = "changed"; return; }
+                            localId == id && Convert.ToInt64(part["modified"]) != (long)status["modified"]))
+                        { row["issue"] = "changed"; return; }
                         double seconds = (double)status["seconds"];
                         row["audioSeconds"] = Math.Round(seconds, 3);
                         row["audioStamp"] = status["modified"].ToString() + "-" + status["bytes"].ToString();
@@ -271,9 +289,10 @@ namespace CourseDesk
                         if (file.Name.Length != 70 || !keys.Contains(file.Name.Substring(0, 32))) continue;
                         try
                         {
-                            var part = new JavaScriptSerializer { RecursionLimit = 5 }.Deserialize<Map>(ReadSmall(file.FullName, 8192));
+                            string raw = ReadSmall(file.FullName, 8192);
+                            var part = new JavaScriptSerializer { RecursionLimit = 5 }.Deserialize<Map>(raw);
                             if (file.Name != Key(part, "lessonId") + "." + Key(part, "audioId") + ".json") throw new InvalidOperationException();
-                            inspect(part, false);
+                            inspect(part, false, file.FullName, raw);
                         }
                         catch (Exception) { issues.Add("receipt"); }
                     }
@@ -306,7 +325,7 @@ namespace CourseDesk
                                 inspect(new Map { ["audioId"] = audioId, ["lessonId"] = id,
                                     ["from"] = Clock(match.Groups[1].Value), ["to"] = Clock(match.Groups[2].Value),
                                     ["hasTranscript"] = Regex.IsMatch(transcript, @"(?m)^\[\d{2}:\d\d:\d\d\]\s*\S"),
-                                    ["transcript"] = transcript, ["hasSummary"] = !String.IsNullOrWhiteSpace(summary), ["summary"] = summary }, true);
+                                    ["transcript"] = transcript, ["hasSummary"] = !String.IsNullOrWhiteSpace(summary), ["summary"] = summary }, true, null, null);
                             }
                         }
                         catch (Exception) { issues.Add("legacy"); }

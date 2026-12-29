@@ -9,14 +9,17 @@ param(
     [Parameter(ParameterSetName = 'Desktop', Mandatory = $true)]
     [ValidateNotNullOrEmpty()]
     [string] $DesktopOutput,
+    [Parameter(ParameterSetName = 'Browser', Mandatory = $true)]
+    [ValidateNotNullOrEmpty()]
+    [string] $BrowserOutput,
     [Parameter(ParameterSetName = 'Path')]
     [Parameter(ParameterSetName = 'Id')]
     [switch] $CheckOnly
 )
 
 $ErrorActionPreference = 'Stop'
-$hostName = 'cn.tongji.course_audio'
 $binaryName = 'WeChatCourseAudio.exe'
+. (Join-Path $PSScriptRoot 'HostRegistration.ps1')
 
 function Get-UnpackedExtensionId([string] $Path) {
     $directory = (Get-Item -LiteralPath $Path -ErrorAction Stop).FullName.TrimEnd('\')
@@ -42,41 +45,43 @@ function Get-UnpackedExtensionId([string] $Path) {
 
 if ($PSCmdlet.ParameterSetName -eq 'Path') {
     if (!$ExtensionPath) { $ExtensionPath = Join-Path $PSScriptRoot '..\dist' }
-    $ExtensionId = Get-UnpackedExtensionId $ExtensionPath
+    $ExtensionId = Get-UnpackedExtensionId (Get-CourseDeskAbsolutePath $ExtensionPath)
 }
 $desktopBuild = $PSCmdlet.ParameterSetName -eq 'Desktop'
-if ($desktopBuild) {
-    $DesktopOutput = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($DesktopOutput)
-    if ([IO.Path]::GetFileName($DesktopOutput) -ne $binaryName) { throw "输出文件名必须为 $binaryName" }
+$browserBuild = $PSCmdlet.ParameterSetName -eq 'Browser'
+$buildOnly = $desktopBuild -or $browserBuild
+if ($buildOnly) {
+    $outputFile = if ($desktopBuild) { $DesktopOutput } else { $BrowserOutput }
+    $outputFile = Get-CourseDeskAbsolutePath $outputFile
+    if ([IO.Path]::GetFileName($outputFile) -ne $binaryName) { throw "输出文件名必须为 $binaryName" }
 } else {
     Write-Output "Extension ID $ExtensionId"
 }
+if (![Environment]::Is64BitOperatingSystem) { throw '录音助手需要 64 位 Windows。' }
 
-$framework = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
-$sdkRoot = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\UnionMetadata'
-$metadata = Get-ChildItem -LiteralPath $sdkRoot -Directory -ErrorAction SilentlyContinue |
-    Where-Object { $_.Name -match '^10\.0\.\d+\.\d+$' -and [IO.File]::Exists((Join-Path $_.FullName 'Windows.winmd')) } |
-    Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1
-if (!$metadata) { throw '找不到 Windows.winmd，请先安装 Windows 10 或 11 SDK。' }
-$compiler = Join-Path $framework 'csc.exe'
-$toolsRoot = Join-Path ${env:ProgramFiles(x86)} 'Microsoft SDKs\Windows'
-$tlb = Get-ChildItem -LiteralPath $toolsRoot -Filter TlbImp.exe -File -Recurse -ErrorAction SilentlyContinue |
-    Where-Object { $_.FullName -match '\\NETFX 4\.[0-9.]+ Tools\\x64\\TlbImp\.exe$' } |
-    Sort-Object FullName -Descending | Select-Object -First 1
-if (!$tlb) { throw '请安装 .NET Framework 4.8 SDK 中的 NETFX Tools（TlbImp.exe）后再安装录音助手。' }
-$references = @(
-    'System.dll', 'System.Core.dll', 'System.Drawing.dll', 'System.Windows.Forms.dll', 'System.Security.dll',
-    'System.Web.Extensions.dll', 'System.Runtime.dll', 'System.Runtime.WindowsRuntime.dll'
-)
-$options = @('/nologo', '/target:exe', '/platform:x64', '/optimize+', '/langversion:5', '/codepage:65001')
-if ($desktopBuild) { $options += '/define:COURSE_DESKTOP' }
-foreach ($reference in $references) { $options += "/reference:$framework\$reference" }
-$options += "/reference:$($metadata.FullName)\Windows.winmd"
-$sources = @((Join-Path $PSScriptRoot 'Program.cs'), (Join-Path $PSScriptRoot 'Audio.cs'), (Join-Path $PSScriptRoot 'Lesson.cs'))
-if ($desktopBuild) { $sources += (Join-Path $PSScriptRoot 'Transcript.cs') }
-$compiled = Join-Path ([IO.Path]::GetTempPath()) ("WeChatCourseAudio-{0}.exe" -f [guid]::NewGuid())
-$interop = [IO.Path]::ChangeExtension($compiled, '.dll')
-try {
+function Build-CourseDeskHelper {
+    $framework = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
+    $sdkRoot = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\UnionMetadata'
+    $metadata = Get-ChildItem -LiteralPath $sdkRoot -Directory -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -match '^10\.0\.\d+\.\d+$' -and [IO.File]::Exists((Join-Path $_.FullName 'Windows.winmd')) } |
+        Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1
+    if (!$metadata) { throw '找不到 Windows.winmd，请先安装 Windows 10 或 11 SDK。' }
+    $compiler = Join-Path $framework 'csc.exe'
+    $toolsRoot = Join-Path ${env:ProgramFiles(x86)} 'Microsoft SDKs\Windows'
+    $tlb = Get-ChildItem -LiteralPath $toolsRoot -Filter TlbImp.exe -File -Recurse -ErrorAction SilentlyContinue |
+        Where-Object { $_.FullName -match '\\NETFX 4\.[0-9.]+ Tools\\x64\\TlbImp\.exe$' } |
+        Sort-Object FullName -Descending | Select-Object -First 1
+    if (!$tlb) { throw '请安装 .NET Framework 4.8 SDK 中的 NETFX Tools（TlbImp.exe）后再安装录音助手。' }
+    $references = @(
+        'System.dll', 'System.Core.dll', 'System.Drawing.dll', 'System.Windows.Forms.dll', 'System.Security.dll',
+        'System.Web.Extensions.dll', 'System.Runtime.dll', 'System.Runtime.WindowsRuntime.dll'
+    )
+    $options = @('/nologo', '/target:exe', '/platform:x64', '/optimize+', '/langversion:5', '/codepage:65001')
+    if ($desktopBuild) { $options += '/define:COURSE_DESKTOP' }
+    foreach ($reference in $references) { $options += "/reference:$framework\$reference" }
+    $options += "/reference:$($metadata.FullName)\Windows.winmd"
+    $sources = @((Join-Path $PSScriptRoot 'Program.cs'), (Join-Path $PSScriptRoot 'Audio.cs'), (Join-Path $PSScriptRoot 'Lesson.cs'))
+    if ($desktopBuild) { $sources += (Join-Path $PSScriptRoot 'Transcript.cs') }
     # Embed the Windows UI Automation COM interfaces. Loading the old WPF provider
     # in the same process can hide WeType's embedded browser accessibility tree.
     & $tlb.FullName "$env:SystemRoot\System32\UIAutomationCore.dll" /namespace:NativeUI "/out:$interop" /silent
@@ -84,60 +89,54 @@ try {
     $options += "/link:$interop"
     & $compiler @options "/out:$compiled" @sources
     if ($LASTEXITCODE -ne 0 -or ![IO.File]::Exists($compiled)) { throw '本地助手编译失败。' }
-    if ($CheckOnly) {
-        Write-Output 'Compilation OK'
-        return
+}
+
+# The packager stamps its own installer copy. A source checkout always
+# compiles from source and never picks up a stray executable in this folder.
+$packageDigest = '__COURSEDESK_BROWSER_SHA256__'
+function Copy-CourseDeskHelper([string] $Path, [string] $Expected) {
+    if (![IO.File]::Exists($Path) -or ([IO.File]::GetAttributes($Path) -band [IO.FileAttributes]::ReparsePoint)) {
+        throw '随包录音助手缺失或是链接。请重新下载完整包，解压到新目录后再试。'
     }
-    if ($desktopBuild) {
-        # The desktop app talks to this private build over redirected pipes.
-        # Do not install it as a browser native messaging host.
-        [IO.File]::Copy($compiled, $DesktopOutput, $true)
-        Write-Output "Desktop helper -> $DesktopOutput"
+    $inputFile = [IO.File]::OpenRead($Path)
+    try {
+        $sha = [Security.Cryptography.SHA256]::Create()
+        try { $actual = [BitConverter]::ToString($sha.ComputeHash($inputFile)).Replace('-','') }
+        finally { $sha.Dispose() }
+        if ($actual -ne $Expected) { throw '随包录音助手校验失败。请重新下载完整包，解压到新目录后再试。' }
+        if (!$CheckOnly) {
+            $inputFile.Position = 0
+            $temporary = [IO.File]::Open($compiled,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
+            try { $inputFile.CopyTo($temporary) } finally { $temporary.Dispose() }
+        }
+    } finally { $inputFile.Dispose() }
+}
+
+$compiled = Join-Path ([IO.Path]::GetTempPath()) ("WeChatCourseAudio-{0}.exe" -f [guid]::NewGuid())
+$interop = [IO.Path]::ChangeExtension($compiled, '.dll')
+try {
+    if (!$buildOnly -and $packageDigest -match '^[0-9a-f]{64}$') {
+        Copy-CourseDeskHelper (Join-Path $PSScriptRoot $binaryName) $packageDigest
+        if ($CheckOnly) {
+            Write-Output 'Packaged helper SHA-256 OK'
+            return
+        }
+    } else {
+        Build-CourseDeskHelper
+        if ($CheckOnly) {
+            Write-Output 'Compilation OK'
+            return
+        }
+    }
+    if ($buildOnly) {
+        # Both output modes stop before touching the user's native host.
+        [IO.File]::Copy($compiled, $outputFile, $true)
+        Write-Output "Built helper -> $outputFile"
         return
     }
 
     $directory = Join-Path $env:LOCALAPPDATA 'WeChatCourseAudio'
-    $binary = Join-Path $directory $binaryName
-    $manifest = Join-Path $directory "$hostName.json"
-    $registry = [Microsoft.Win32.Registry]::CurrentUser
-    $keys = @("Software\Google\Chrome\NativeMessagingHosts\$hostName",
-              "Software\Microsoft\Edge\NativeMessagingHosts\$hostName")
-    foreach ($key in $keys) {
-        $current = $registry.OpenSubKey($key)
-        if (!$current) { continue }
-        try {
-            if ($current.GetValue('') -and $current.GetValue('') -ne $manifest) {
-                throw "已有其他助手占用 $key，请检查原注册项。"
-            }
-        } finally { $current.Dispose() }
-    }
-    foreach ($path in $directory, $binary, $manifest) {
-        if ((Test-Path -LiteralPath $path) -and
-            ((Get-Item -LiteralPath $path -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
-            throw "安装路径包含链接，请检查 $path"
-        }
-    }
-    if ([IO.File]::Exists($manifest)) {
-        $previous = Get-Content -LiteralPath $manifest -Raw -Encoding UTF8 | ConvertFrom-Json
-        if ($previous.name -ne $hostName -or $previous.path -ne $binaryName) {
-            throw '现有配置与本助手不匹配，已取消安装。'
-        }
-    }
-    $configuration = [ordered]@{
-        name = $hostName
-        description = 'WeChat Course Audio'
-        path = $binaryName
-        type = 'stdio'
-        allowed_origins = @("chrome-extension://$ExtensionId/")
-    } | ConvertTo-Json
-    [void][IO.Directory]::CreateDirectory($directory)
-    [IO.File]::Copy($compiled, $binary, $true)
-    [IO.File]::WriteAllText($manifest, $configuration, [Text.UTF8Encoding]::new($false))
-    foreach ($key in $keys) {
-        $registration = $registry.CreateSubKey($key)
-        try { $registration.SetValue('', $manifest, [Microsoft.Win32.RegistryValueKind]::String) }
-        finally { $registration.Dispose() }
-    }
+    Install-CourseDeskBrowserHost -Registry ([Microsoft.Win32.Registry]::CurrentUser) -Directory $directory -Source $compiled -ExtensionId $ExtensionId
     Write-Output '已为当前用户的 Chrome 和 Edge 注册本地助手。'
 } finally {
     [IO.File]::Delete($compiled)

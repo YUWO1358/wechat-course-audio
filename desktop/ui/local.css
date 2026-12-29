@@ -47,6 +47,10 @@
 #setupHub .line + .line::before { left: 0; }
 #setupHub .hubAlert { font-size: 13px; color: var(--warning); margin: 10px 0; }
 #setupHub .hubAlert:empty { display: none; }
+#setupHub .diagnosticBody { border-top: 1px solid var(--line); padding: 4px 0 14px; }
+#setupHub .diagnosticBody p { font-size: 13px; line-height: 1.65; overflow-wrap: anywhere; margin: 9px 0; }
+#setupHub #environmentReport { white-space: pre-line; color: var(--ink); font-variant-numeric: tabular-nums; }
+#setupHub .promptView input[aria-invalid=true] { border-color: var(--warning); }
 #hub-downloads .line { min-height: 51px; padding-block: 8px; }
 #hub-downloads > input { margin-top: 13px; }
 .modelPanel { padding-block: 16px; }
@@ -76,6 +80,33 @@
   #setupHub { padding-block: 13px 15px; }
   .hubTabs { margin-block: 10px; }
   #setupHub #promptText { height: 23vh; }
+}
+/* Effective laptop viewport after Windows scaling and the title bar. */
+@media (max-height: 525px) {
+  #setupHub { padding: 9px 16px; max-height: 97vh; }
+  #setupHub .hubTabs { margin-block: 6px; padding: 3px; }
+  #setupHub .hubTabs button { min-height: 29px; padding-block: 4px; }
+  #setupHub .promptView label { margin-block: 0 6px; }
+  #setupHub .promptView input,#setupHub .promptView select { height: 32px; margin-top: 3px; padding-block: 4px; }
+  #setupHub .promptInfo { line-height: 1.45; margin-bottom: 6px; }
+  #setupHub #promptText { height: clamp(78px,20vh,104px); min-height: 76px; padding: 6px 10px; }
+  #setupHub .promptButtons {
+    position: sticky; bottom: -9px; margin: 0; padding: 7px 0;
+    background: var(--paper); gap: 7px;
+  }
+  #hubTitle { font-size: 18px; }
+  #landing h1 { font-size: 25px; }
+  #homeAddress { margin-top: 10px; }
+  #homeAddress #urlForm { height: 43px; }
+  .platforms { margin-top: 10px; }
+  .platforms button { gap: 5px; }
+  .platforms i { width: 46px; height: 46px; border-radius: 14px; }
+  #firstRun { margin-top: 7px; }
+  #firstRun .line { gap: 6px 10px; }
+}
+@media (max-width: 710px) {
+  #firstRun .line > div { flex-basis: 100%; }
+  #firstRun .line > button { flex: 1; }
 }
 @media (max-width: 620px) {
   .hubTabs,.hubSection .line { flex-wrap: wrap; }

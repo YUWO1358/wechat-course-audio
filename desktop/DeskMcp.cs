@@ -31,7 +31,7 @@ namespace CourseDesk
         internal DeskMcp(bool control, string testRoot = null, string suffix = "")
         {
             this.control = control;
-            root = testRoot ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WeChatCourseDesk");
+            root = testRoot ?? Program.UserDataRoot();
             pipeSuffix = suffix;
         }
         private HwndSource parent;

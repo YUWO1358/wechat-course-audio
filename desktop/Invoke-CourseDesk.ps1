@@ -11,12 +11,23 @@ param(
     [string] $Tool = 'desk_status',
     [Parameter(Position=1,ParameterSetName='Call')]
     [hashtable] $Arguments = @{},
+    [Parameter(ParameterSetName='Call')]
+    [string] $ArgumentsJson,
     [Parameter(Mandatory,ParameterSetName='Catalog')]
     [switch] $ListTools,
-    [switch] $ReadOnly
+    [switch] $ReadOnly,
+    [switch] $Json
 )
 
 $ErrorActionPreference = 'Stop'
+if ($ReadOnly -and !$PSBoundParameters.ContainsKey('Tool')) { $Tool = 'mcp_status' }
+if ($PSBoundParameters.ContainsKey('ArgumentsJson')) {
+    if ($PSBoundParameters.ContainsKey('Arguments') -or $ArgumentsJson.Length -gt 65536 -or $ArgumentsJson -notmatch '^\s*\{') {
+        throw 'Use either -Arguments with a hashtable or -ArgumentsJson with one JSON object.'
+    }
+    $parameters = ConvertFrom-Json -InputObject $ArgumentsJson
+    if ($parameters -isnot [pscustomobject]) { throw 'Expected one JSON object.' }
+} else { $parameters = $Arguments }
 $start = [Diagnostics.ProcessStartInfo]::new()
 $start.FileName = Join-Path $PSScriptRoot 'CourseDesk.exe'
 $start.WorkingDirectory = $PSScriptRoot
@@ -35,7 +46,7 @@ $request = @{ jsonrpc='2.0'; id=2; method='tools/list'; params=@{ _meta=$meta } 
 if (!$ListTools) {
     $request.method = 'tools/call'
     $request.params.name = $Tool.ToLowerInvariant()
-    $request.params.arguments = $Arguments
+    $request.params.arguments = $parameters
 }
 $frames = @(@{ jsonrpc='2.0'; id=1; method='server/discover'; params=@{ _meta=$meta } }, $request)
 $process = [Diagnostics.Process]::Start($start)
@@ -57,7 +68,16 @@ try {
     if ($response.error) { throw $response.error.message }
     if ($response.id -ne 2 -or !$response.result) { throw 'No MCP receipt. Check desk_status before retrying.' }
     if ($response.result.isError) { throw $response.result.content[0].text }
-    if ($ListTools) { $response.result.tools } else { $response.result.structuredContent }
+    if ($Json) {
+        $value = $response.result.structuredContent
+        if ($ListTools) { $value = @($response.result.tools) }
+        # Preserve non-ASCII results through Windows PowerShell stdout pipes.
+        [regex]::Replace((ConvertTo-Json -InputObject $value -Depth 50 -Compress), '[^\x00-\x7f]', {
+            param($match)
+            '\u{0:x4}' -f [int][char]$match.Value
+        })
+    } elseif ($ListTools) { $response.result.tools }
+    else { $response.result.structuredContent }
 } finally {
     if (!$process.HasExited) { try { $process.Kill() } catch {} }
     $process.Dispose()

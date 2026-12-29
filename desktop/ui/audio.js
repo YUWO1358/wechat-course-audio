@@ -1,4 +1,4 @@
-import { control } from './player.js?v=0.4.0.18';
+import { control } from './player.js?v=0.4.0.19';
 import { lessonFile } from './lib/notes.js';
 
 // These two routines run in the isolated world of one muted replay. No

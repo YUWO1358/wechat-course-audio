@@ -98,6 +98,7 @@ Windows 上的 Chrome / Edge 扩展，把课程标签页的声音送到虚拟声
 
 **[下载 v0.3.8 Windows 完整包](https://github.com/YUWO1358/wechat-course-audio/releases/download/v0.3.8/wechat-course-audio-v0.3.8-windows.zip)** · [基础教程（v0.3.7，4 分 10 秒）](https://github.com/YUWO1358/wechat-course-audio/releases/download/v0.3.8/wechat-course-audio-v0.3.7-guide-zh.mp4) · [字幕](https://github.com/YUWO1358/wechat-course-audio/releases/download/v0.3.8/wechat-course-audio-v0.3.7-guide-zh.srt) · [所有版本](https://github.com/YUWO1358/wechat-course-audio/releases) · [反馈问题](https://github.com/YUWO1358/wechat-course-audio/issues)
 
+<!-- extension-kit -->
 个人独立开发项目，与腾讯、微信、同济大学、哔哩哔哩及 VB-Audio 无官方隶属或合作关系。
 
 [![下载新手教程，学习怎样静音连播并逐节保存笔记](docs/guide-v0.3.7.jpg)](https://github.com/YUWO1358/wechat-course-audio/releases/download/v0.3.8/wechat-course-audio-v0.3.7-guide-zh.mp4)
@@ -189,7 +190,20 @@ YouTube 支持视频和分享链接、带起播时间的收藏以及单节保存
 3. 在「设备设置」里授权列出设备，转送设备优先选 `CABLE In 16ch`，只有标准端点时选 `CABLE Input`。听课设备可以留在「仅静音录课」。点「保存设备」，确认微信的录音来源是 `CABLE Output`。
 4. 日常使用时，让 Windows 默认输入和输出指向平时使用的麦克风和耳机或扬声器。确认 `CABLE Output` 已启用且未静音。双击完整包中的 `native/安装录音助手.cmd`，再到「设备设置」点「检查录音助手」。如果加载的目录不同，请使用设置页给出的带扩展 ID 的命令。
 
-本机助手在安装时从源码编译，要求 .NET Framework 4.8、.NET Framework SDK 的 NETFX Tools（含 TlbImp.exe）、Windows 10 或 11 SDK 和 Windows 简体中文文字识别组件。助手仅在当前用户下注册，允许所选扩展 ID 调用。没有这些组件时仍可手动转送。卸载助手可运行 `powershell.exe -NoProfile -File .\native\uninstall.ps1`。
+从源码构建的 v0.3.9 完整包附带 `开始使用与 AI 安装.txt`。先看解压后的 `native` 文件夹。含 `WeChatCourseAudio.exe` 的完整包会在注册前校验随包助手，使用者只需 Windows x64、.NET Framework 4.8 和 Windows 简体中文文字识别组件。已发布的 v0.3.8 完整包和仅含源码的助手需要在本机编译，另需 Windows 10 或 11 SDK 和 .NET Framework SDK 的 NETFX Tools（含 TlbImp.exe）。助手仅向当前用户注册，只允许所选扩展 ID 调用。缺少助手时仍可手动转送。卸载助手可运行 `powershell.exe -NoProfile -File .\native\uninstall.ps1`。
+
+### 让 AI 帮我检查浏览器版
+
+把下面整段交给能访问解压文件夹的本机 AI。把第一行的选项改成自己的情况。
+
+```text
+我使用［Edge / Chrome］，准备［只转送音频 / 自动录音并保存摘要］。请帮助我在这台 Windows 电脑上安装和验证课程音频转送扩展。
+1. 确认你能否在本机操作。只有聊天能力时给出逐步指引。先确认系统架构、扩展版本和包的来源。用同一版本的可信 SHA256SUMS 文件核对 ZIP，校验不符则停止。只读检查，不读取课程、浏览器账号、登录状态、笔记、录音或凭据。
+2. 按 manifest.json 所在目录区分纯扩展包和完整包，指出该加载根目录还是 dist。升级时先确认旧扩展 ID 和加载位置，保留原目录与设置。只转送音频时跳过自动录音助手。
+3. 自动录音需要微信输入法 AI 录音笔、简体中文文字识别组件和 VB-CABLE，请分别说明如何确认。检查完整包时只运行 powershell.exe -NoProfile -File .\native\install.ps1 -CheckOnly。检查脚本受限时改为手动核对，不要修改执行策略。随包助手校验失败就停下并建议重新下载。仅源码编译时才检查 SDK，不要默认安装开发工具。
+4. 列出已通过、失败、还需我确认的项目，每个失败项给出最小修复与复查办法。未经我确认，不安装软件或驱动、不改注册表、默认音频设备、脚本策略或浏览器权限。不要修改网络设置。
+5. 我确认后再指导我加载扩展，在设备设置中核对扩展 ID、录音助手与转送设备。仅转送时检查信号即可，不得启动微信录音。若需验证录制，先等我明确同意，再用一段我有权录制的短片试录，核对摘要保存和设备恢复后再尝试连播。报告时隐藏个人路径、账号、网址和课程内容。
+```
 
 ## 任务期间的系统声音
 
@@ -229,7 +243,10 @@ $env:WECHAT_SMOKE_COURSES_ONLY = '1'
 $env:WECHAT_SMOKE_LONG = '1'
 node tests/extension-smoke.mjs
 npm run package
+powershell.exe -NoProfile -File tests/ExtensionPackageProbe.ps1
 ```
+
+默认打包时在开发机编译浏览器助手，并把校验值写入随包安装脚本。只有 Node.js 构建环境和 Windows PowerShell 时，可在 `npm run build` 后运行 `powershell.exe -NoProfile -File scripts/package.ps1 -SourceOnly`。扩展打包测试会模拟缺少 SDK、助手损坏和文件丢失，使用临时目录，不注册助手。
 
 上面的长测试用十节短样本，临时副本把首次分段时间缩短到 4 秒。未设置静音测试变量时，完整浏览器测试还会向真实音频输出设备发送测试信号。运行前请结束其他录音。可选的 Windows 音频回环测量需要 Python 和 NumPy。
 

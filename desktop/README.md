@@ -2,20 +2,71 @@
 
 我上了一门全是知识点的课，实在无心好好复习，于是做了这个工具。
 
-适用于 Windows 10 或 11 的 64 位电脑。版本为 v0.4.0-preview.18。桌面版内含课程浏览器和独立的微信录音助手，可与浏览器扩展分别使用。请勿同时启动两边的录音任务。
+本包为 v0.4.0-preview.19，面向 Windows 10 或 11 的 x64 电脑。ARM64 和 32 位系统尚未验证。桌面版内含课程浏览器和独立的微信录音助手，可与浏览器扩展分别使用。请勿同时启动两边的录音任务。
 
 **从上一版升级** 请先结束录音并退出旧程序，将新版完整解压到新目录，再打开其中的 `CourseDesk.exe`。同一 Windows 账户会继续使用原来的课程库、进度、浏览器配置和笔记路径。无需复制用户数据。让 AI 控制旧版本的用户还需把连接路径改为新目录的 `CourseDesk.exe`。
 
 ## 从下载到第一次使用
 
-从 [GitHub 发布页](https://github.com/YUWO1358/wechat-course-audio/releases/tag/v0.4.0-preview.18) 下载安装包。若已收到完整分发目录，先打开里面的「下载与使用.html」。可下载桌面版，也可只下载文件名以 `-offline.zip` 结尾的离线整包。两者任选一个，完整解压到固定目录，打开 `CourseDesk.exe`。离线整包附带中文字幕实录和模型 ZIP，模型 ZIP 需要保留原样。还可以在解压目录双击「开始使用.html」，离线查看步骤和生成带本机路径的 AI 配置。只用微信时无需安装本地模型。
+从 [GitHub 发布页](https://github.com/YUWO1358/wechat-course-audio/releases) 选择对应版本，先核对下载来源和 SHA-256 清单。拿到完整分发目录时，先打开「下载与使用.html」。**主程序只选一份**，三种包的功能相同。
+
+| 适合的情况 | 文件名结尾 | 包含内容 |
+| --- | --- | --- |
+| 第一次用，希望跟着演示操作 | `-guided.zip` | 程序、AI 提示词、中文字幕实录和字幕文件 |
+| 已经会用，或只想更新程序 | `-windows-x64.zip` | 程序和 AI 提示词 |
+| 目标电脑不方便下载模型 | `-offline.zip` | 带教程版的全部内容和可直接导入的模型 ZIP |
+
+完整解压到一个固定目录，双击「检查运行环境.cmd」，再打开 `CourseDesk.exe`。也可以先双击同目录的「开始使用.html」，离线查看步骤并生成配置提示词。只用微信时可以跳过本地模型。需要离线转写时请保留原始模型 ZIP。
 
 首页的「下载与 AI 配置」和设置里的同名入口提供以下操作。
 
-- **首次使用**　选一个可写的笔记库目录。请本人在内置浏览器登录课程平台。
+- **首次使用**　点「检查运行环境」，核对安装文件、系统架构和组件。选一个普通的本地文件夹作为笔记库，程序会先试写再保存选择。请本人在内置浏览器登录课程平台。
 - **本地模型**　点「在线下载」，中断后可续传。也可以点「导入离线包」，选择 `CourseDesk-Qwen3-ASR-0.6B-int8-v1.zip` 原文件。等到所有文件校验通过。载入失败时可先「校验模型」，再「检查并修复」或重新导入。安装后的模型约 942 MiB，模型、下载缓存和课程音频要留足空间。
-- **AI 提示词**　先选「连接我的 AI」及客户端，默认只读。选「查询与控制」后，按提示亲自确认本机控制开关。请先核对程序路径、课名和权限，再把完整提示词交给你信任的 AI。可按关键词切换 32 项功能，或打开同目录的「AI-功能提示词.txt」。
-- **下载与依赖**　提供官方组件地址。若程序打不开，可在可信解压目录打开 PowerShell，运行 `.\Test-CourseDesk.ps1 -Json`。脚本只读检查安装包文件和本机运行环境，不会改设置。
+- **AI 提示词**　先选「连接我的 AI」及客户端，默认只读。选「查询与控制」后，按提示亲自确认本机控制开关。请先核对程序路径、课名和权限，再把完整提示词交给你信任的 AI。可用多个关键词查找 42 项功能，也可打开同目录的「AI-功能提示词.txt」。例如搜索「单讲 补稿」，再填课名和日期。只需查询时，可以选择「查询课表与未看课次」「只看录课进度和保存回执」或「查看已导出的文件」。
+- **下载与依赖**　提供官方组件地址。新装默认「跟随系统」，能正常看课即可。遇到校外访问问题再到「安装问题」查看相应步骤。
+
+### 新电脑上的只读检查
+
+完整解压到普通本地目录，双击「检查运行环境.cmd」，查看结果后点击「预览排障提示词」，核对全文再点「复制完整提示词」。若已打开工作台，也能在检查后点「生成排障提示词」。摘要只包含版本、架构、组件状态、转写建议与校验统计。内容不会自动发送给 AI。原生程序会在独立进程里试加载识别引擎，核对版本后退出。无需安装模型，不登录、联网、改设备或打开笔记。离线整包还需要读取较大的模型 ZIP，请等待校验完成。
+
+需要结构化结果时，在可信解压目录打开 PowerShell。下面任选一种，第一种可用于脚本受限的电脑，第二种可在主程序无法加载时按本机安全策略使用。
+
+```powershell
+.\CourseDesk.exe --diagnose-json | ConvertFrom-Json
+.\Test-CourseDesk.ps1 -Json | ConvertFrom-Json
+```
+
+| 检查结果 | 处理方法 |
+| --- | --- |
+| `FilesMatch` 为假，或 `InventoryIssue` 有值 | 先核对下载包的 SHA-256，再解压到新目录。保留旧版和笔记库，别把两个版本混在同一目录。 |
+| `Framework48OrLater` 或 `WebView2Detected` 为假 | 若无法启动，按微软说明核实 [.NET Framework](https://learn.microsoft.com/zh-cn/dotnet/framework/migration-guide/how-to-determine-which-versions-are-installed) 和 [WebView2](https://learn.microsoft.com/zh-cn/microsoft-edge/webview2/concepts/distribution)，再按需补装。 |
+| `WindowRuntime` 为 `failed` | 窗口初始化失败。把程序完整解压到短目录后复查，原笔记库保持原位。仍失败再核对显示驱动。脚本检查不启动窗口，显示 `notTested`。 |
+| `SpeechRuntime` 为 `ready` | 本地识别引擎可以加载。仍需在「本地模型」核对模型，再试一段录音。 |
+| `ParallelAdvice` 为 `single` 或 `dualOptional` | 建议用单路，或当前可试双路。只反映检查时的可用资源。默认单路，双路从下一份 WAV 开始尝试。自检不记录硬件型号和内存大小。 |
+| `SpeechRuntime` 为 `dependency` 或 `architecture` | 核对 Windows 系统架构和 [VC++ x64 运行库](https://learn.microsoft.com/zh-cn/cpp/windows/latest-supported-vc-redist)。单独缺少注册信息时，先验证实际加载结果。 |
+| `SpeechRuntime` 为 `mismatch` 或 `skipped` | 先核对 ZIP 及安装文件，重新完整解压到新目录后复查。 |
+| `SpeechRuntime` 为 `blocked`、`timeout`、`unknown` 或 `notTested` | 核对目录权限和电脑负载，重试原生检查。独立 PowerShell 脚本不启动程序，会返回 `notTested`。 |
+| 无法保存笔记或转写队列 | 检查笔记库所在盘和系统盘的可用空间、目录权限、移动盘盘符。回到原库后再续转，已有分段会按原音记录核对。 |
+
+包内清单只核对指定安装文件。下载来源需另行确认，账号、联网、录音和识别效果还要在该电脑上分别试用。请勿为了运行脚本降低系统安全设置。
+
+### 第一次用 AI 的顺序
+
+1. **装好工作台。** 在「开始使用.html」里搜索「安装」。程序打不开时选「检查运行环境与启动失败」。
+2. **先查一讲。** 选「连接我的 AI」，指定客户端并保持只读。请 AI 用 `mcp_status` 确认版本和 `read_only`，再用「查询课表与未看课次」找一门已经识别的课程。
+3. **试录或补稿。** 已有录音就选「只转写我指定的一讲」。确实需要录课再选「首次试录一讲并核对结果」。这两项需要单独启用控制权限。先核对课名、日期和范围，录课前还需确认预览。
+4. **复习。** 在「搜索原文和按段回听」核对讲课时间。需要对照课本时，使用「把导出资料整理成复习教材」，先核对一节样章、出处和回听位置。
+
+### 把笔记库带到另一台电脑
+
+复制 WAV 会改变 Windows 分配的文件标识。从 preview.19 起，可以在**原机**生成迁移校验文件，让新电脑按录制记录和完整音频内容核对复制件。旧版本录下的 WAV 在原机仍有关联时也可以用。希望 AI 陪同操作，可直接搜索「换电脑或迁移笔记库」。
+
+1. 在原机结束录制，暂停转写，处理待补存笔记。确认当前笔记库能回听，打开「下载与 AI 配置 → 首次使用」，点击「生成迁移校验」。程序会读取有录制记录的 WAV，在「录制记录」文件夹内新增对应的 `.sha256` 文件。中途停止后可以重试。出现跳过项时，先核对原音、文件名、目录和权限。
+2. 退出工作台，完整复制笔记库到新目录，保留原件和所有子目录、文件名。不要只复制 WAV，也不用复制账号、浏览器缓存或用户配置。
+3. 在新电脑启动支持迁移校验的版本，选择复制好的笔记库，重新登录并识别相同课程。在课程库检查首、中、末三讲的回听和两种转写。首次核对复制件可能需要读取完整音频。
+4. 要续转时装好相同版本的语音模型，把未完成的课次重新加入队列。核对校验通过的音频能否从已存分段继续。播放进度、账号、任务队列不会一起迁移。
+
+校验只适用于你自己的可信笔记库。有记录但缺少迁移校验文件，或录制记录、音频内容已经变化时，工作台会保留文件并停止自动关联。请返回原机核对，勿手动改写编号。
 
 ## 一次整理一门课
 
@@ -153,16 +204,20 @@
 
 **DeepSeek Harness 的桌宠适配还在尝试和持续更新中。** 工作台已提供本机 MCP 接口。两分钟短片中的跨站观看指令是示例，需要另行接入并授权视频工具。
 
-在「设置 → 连接 AI 客户端」开启「本机 MCP 控制」，点「接入与自检」。默认生成全控制配置，路径取自当前运行的桌面版。选择 Codex PowerShell、Codex TOML 或通用 JSON，再点「测试本机服务」验证握手、工具列表和调用回执。自检不录音。
+在「设置 → 连接 AI 客户端」点「接入与自检」。打开时默认只读，路径取自当前运行的桌面版。选择客户端对应的格式，点「测试本机服务」验证握手、工具列表和调用回执。自检不录音。确需授权 AI 录课或转写时，选择「查询与录课控制」并核对「本机 MCP 控制」开关。
 
-首次接入可运行界面里的 `codex mcp add` 命令。升级时在 Codex 配置中只更新 `[mcp_servers.course_desk]` 下的 `command` 和 `args`，保留其他服务，重新连接后调用 `mcp_status`。也可用 `codex mcp get course_desk` 核对。参见 [Codex MCP 配置](https://learn.chatgpt.com/docs/extend/mcp?surface=cli)。
+首次接入可运行界面里的 `codex mcp add` 命令。升级时在 Codex 配置中只更新 `[mcp_servers.course_desk]` 下的 `command` 和 `args`，保留其他服务，重新连接后调用 `mcp_status`。也可用 `codex mcp get course_desk` 核对。参见 [Codex MCP 配置](https://developers.openai.com/codex/mcp/)。
+
+[VS Code 配置](https://code.visualstudio.com/docs/agents/reference/mcp-configuration)有新旧两种格式。使用 Copilot 的 `mcp-config.json` 或工作区根目录 `.mcp.json` 时，选择「VS Code · Copilot」，将该项合入 `mcpServers`。若本机仍在维护 `.vscode/mcp.json` 的 `servers`，选择「VS Code · 旧版 servers」。写入前核对当前客户端的设置位置，避免重复注册。采用 `mcpServers` 的其他客户端可选「通用 JSON」。[Claude Desktop 配置说明](https://modelcontextprotocol.io/docs/develop/connect-local-servers)介绍了从设置打开本机文件的方法。
+
+切换客户端时，提示词会回到只读。检查路径和权限，把配置合并到相应服务，保留原来的其他服务和访问限制。若客户端运行在远程主机，只支持网络地址，请先检查它能否在安装工作台的 Windows 上启动本机进程。
 
 两种入口都使用标准输入输出（stdio），无需监听网络端口。请只把控制入口提供给可信的本地客户端。
 
 | 启动参数 | 用途 |
 | --- | --- |
 | `--mcp-control` | 全控制，包含 24 个工具。支持管理课程、预览任务、录制、暂停、续录、本地转写和验收 |
-| `--mcp` | 兼容旧的只读调用。提供 5 个查询工具 |
+| `--mcp` | 只读查询，提供 5 个工具。建议首次连接先用此入口 |
 
 把 MCP 客户端的程序设为桌面版 `CourseDesk.exe` 的绝对路径，参数设为 `["--mcp-control"]`。请始终使用同一目录的程序。首次使用前，在桌面版内登录课程网站并按需选择笔记库。客户端不会接收账号、密码、网页地址或笔记正文。
 
@@ -231,7 +286,16 @@
 
 ### 在 PowerShell 中调用
 
-随附脚本默认使用全控制模式，`-ReadOnly` 可查询旧入口。下列命令只检查并预览，不会开始录制。
+在解压目录使用随附的 `Invoke-CourseDesk.ps1`。建议先用 `-ReadOnly`，省略工具名会自检 `mcp_status`。面向命令行客户端时，`-Json` 输出 JSON，`-ArgumentsJson` 接受一个 JSON 对象。也可直接用 PowerShell 哈希表传参，两种传参方式任选一种。
+
+```powershell
+$desk = '.\Invoke-CourseDesk.ps1'
+& $desk -ReadOnly -Json
+& $desk -ReadOnly -ListTools
+& $desk -ReadOnly -Tool list_courses -ArgumentsJson '{"query":"示例","limit":1}' -Json
+```
+
+省略 `-ReadOnly` 会使用控制入口。下列命令只检查并预览，不会开始录制。
 
 ```powershell
 $desk = '.\Invoke-CourseDesk.ps1'
@@ -294,18 +358,30 @@ npm.cmd run test:unit
 node --test desktop/player.test.mjs desktop/queue.test.mjs desktop/navigation.test.mjs
 powershell.exe -NoProfile -File desktop/build.ps1 -Package
 # 构建到独立目录，验证只读 MCP 和控制入口
-powershell.exe -NoProfile -File desktop/build.ps1 -SideBySide
+powershell.exe -NoProfile -File desktop/build.ps1 -SideBySide -Package
 $env:COURSEDESK_CONTROL_TEST = '1'
 # 如已安装 Codex CLI，可以同时验证真实客户端
 $env:COURSEDESK_CODEX_TEST = '1'
-node --test desktop/local.test.mjs desktop/mcp.test.mjs desktop/queue.test.mjs desktop/player.test.mjs desktop/navigation.test.mjs desktop/study.test.mjs desktop/codex.test.mjs
+# 装有 PowerShell 7 时可同时检查两个 PowerShell 版本
+if (Get-Command pwsh.exe -ErrorAction SilentlyContinue) { $env:COURSEDESK_TEST_PWSH = '1' }
+npm.cmd run test:desktop
 ```
 
-本地模型的独立验收程序在 `tests/SpeechProbe.cs`。用 .NET Framework x64 编译器引用 `System.Web.Extensions.dll`、`System.IO.Compression.dll` 和 `System.IO.Compression.FileSystem.dll`，在临时目录依次传入桌面程序、离线模型 ZIP、超过 30 秒的 16 kHz 单声道 16 位 PCM 普通话 WAV 的绝对路径。附加 `--parallel` 可检查双路模式。它会在临时目录导入模型，测试暂停、重启续转、按时间回听、保留微信稿和拒绝原音变更。
+本地模型的独立验收程序在 `tests/SpeechProbe.cs`。用 .NET Framework x64 编译器引用 `System.Web.Extensions.dll`、`System.IO.Compression.dll` 和 `System.IO.Compression.FileSystem.dll`，在临时目录依次传入桌面程序、离线模型 ZIP、超过 30 秒的 16 kHz 单声道 16 位 PCM 普通话 WAV 的绝对路径。附加 `--transfer-only` 单独检查迁移校验和错配拒绝。`--resume-copy` 会在转写中途复制临时库，仅在测试进程内把小数点切换为小数逗号，检查换地区设置后的续转、回听和两种来源。附加 `--parallel` 可检查双路模式。附加 `--fallback` 可在模拟第二个进程退出后核对单路接续，需要满足双路条件且样音含多个语段。它会在临时目录导入模型，测试暂停、重启续转、按时间回听、保留微信稿和拒绝原音变更。
 
 控制集成测试使用独立的临时课程库和命名管道。它通过标准输入输出驱动真实 WebView2、模拟课程和模拟微信，核对中途保存、断点恢复、重复指令、自动换课、独立 WAV 写入和停止，不接触真实微信或系统声卡。
 
-发布目录为 `release`。用 `-PackageDirectory` 可指定独立的主程序 ZIP 输出目录。`desktop/pack-speech.ps1 -ModelFolder <已校验模型目录> -OutputFolder <分发目录>` 只打包清单列出的模型文件及许可。将主程序 ZIP、模型 ZIP 和 `CourseDesk-入门实录.mp4` / `.srt` 放在同一目录，再运行 `node desktop/release.mjs --portal <分发目录>`，生成离线下载页、提示词和校验清单。要一次生成方便分享的离线整包，先准备好模型 ZIP 和视频、字幕，再用 `desktop/build.ps1 -SideBySide -PackageDirectory <分发目录> -OfflineBundle` 构建。脚本核实模型文件的大小、摘要及许可，分别生成小包、离线整包和校验清单。分发时请保持文件名不变。
+发布目录为 `release`。用 `-PackageDirectory` 可指定独立的主程序 ZIP 输出目录。打包时重新编译桌面程序、录音助手和排障提示词，核对界面、文档及运行库文件。升级 WebView2 或语音组件时，需用锁定版本的依赖重新核对 `desktop/runtime-digests.json`。同一目录里已有该版本的带教程版或离线整包时，请用 `-OfflineBundle` 同步更新，或另选目录单独生成标准版。
+
+`desktop/pack-speech.ps1 -ModelFolder <已校验模型目录> -OutputFolder <分发目录>` 只打包清单列出的模型文件及许可。建议给每个版本单独建目录，保留已校验的旧包。将主程序 ZIP、模型 ZIP 和 `CourseDesk-入门实录.mp4` / `.srt` 放在同一目录，再运行 `node desktop/release.mjs --portal <分发目录>`，生成离线下载页、提示词和校验清单。要一次生成方便分享的离线整包，先准备好模型 ZIP 和视频、字幕，再用 `desktop/build.ps1 -SideBySide -PackageDirectory <分发目录> -OfflineBundle` 构建。脚本核实模型文件的大小、摘要及许可，并比对已审看的入门实录、字幕的 SHA-256。视频变更时先审片并更新 `desktop/build.ps1` 中的校验值。验证通过后生成标准版、带教程版、离线整包及下载页。分发时请保持文件名不变。
+
+完整打包会先把 ZIP 和下载页写到输出目录下的临时文件夹，再交叉核对三个包的程序、教程素材、提示词、八份文件的 SHA-256 和四个页面的本地链接。全部通过后再逐一替换成品，最后替换 `SHA256SUMS.txt`。遇到普通写入失败时会尝试恢复原有文件。若提示回滚失败，请保留提示中的备份目录，核对清单后再分发。
+
+成品复制到另一处后，可在仓库根目录用 `powershell.exe -NoProfile -File scripts/Test-Release.ps1 -PackageDirectory <完整分发目录>` 复查。脚本只读取指定文件，无需解压，也不会启动包内程序。此检查可发现版本混用、文件遗漏和链接错误，下载来源仍需另行确认。
+
+在 Windows 上实测已核验过的本地成品时，可以把「下载与使用.html」和各个解压目录中的「开始使用.html」路径用分号隔开，写入当前终端的 `COURSEDESK_TEST_GUIDES` 环境变量，再运行 `node --test --test-name-pattern=成品 desktop/guide.test.mjs`。默认用 Edge，设 `COURSEDESK_TEST_CHROME=1` 时也测 Chrome。测试会核对本地链接与全部提示词，实际播放视频章节，验证例题和回听跳转。页面外部请求被阻止。
+
+可用 `powershell.exe -NoProfile -File tests/PackageProbe.ps1 -AssetDirectory <已含模型、实录及字幕的目录>` 在临时目录测试损坏模型、替换视频或字幕、只读目标、文件占用和成功重打包。请在编译完成后单独运行，需要为模型副本和离线整包预留至少 2 GiB 临时空间。
 
 旧版仍在使用时，可在构建命令中加入 `-SideBySide`，将可运行文件单独输出到 `desktop\bin\v版本号`。从仓库根目录运行 `desktop\bin\Release\net48\CourseDesk.exe --self-test` 会在 `tests\.run\desktop-*` 下建立隔离配置，使用本地模拟课程、真实 WebView2 播放器和模拟录音响应。测试覆盖慢连接、快速连续切换、迟到的错误、超时重试、网页历史、浏览器恢复、两节连播导出和单节录音。查看 `result.txt` 中的 PASS 或 FAIL。该模式不打开真实微信或切换设备，不能证明线上账号、课程及录音服务的兼容性。
 

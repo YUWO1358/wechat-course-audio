@@ -1,6 +1,6 @@
 import { lessonFile } from './lib/notes.js';
-import { lessonId } from './desk-control.js?v=0.4.0.18';
-import { assess, renderStudy, renderIndex } from './study.js?v=0.4.0.18';
+import { lessonId } from './desk-control.js?v=0.4.0.19';
+import { assess, renderStudy, renderIndex } from './study.js?v=0.4.0.19';
 
 const tag = row => lessonFile({ course: row.group, title: row.title, started: row.updated || Date.now() });
 

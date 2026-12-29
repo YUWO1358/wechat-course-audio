@@ -271,7 +271,7 @@ async function operate(action, href, key, seconds) {
   const position = () => ({
     seconds: media.currentTime, duration: media.duration, rate: media.playbackRate,
     paused: media.paused, ended: media.ended, url: key,
-    manualPause: !!(media.paused && guard?.manualPause),
+    manualPause: !!guard?.userPaused(),
   });
   const check = () => {
     if (!same()) return 'changed';
@@ -295,13 +295,13 @@ async function operate(action, href, key, seconds) {
     const loop = media.loop;
     let lastInput = -Infinity;
     const input = event => {
-      if (event.isTrusted && !guard.hold) lastInput = performance.now();
+      if (event.isTrusted && !guard.hold && !media.paused) lastInput = performance.now();
     };
     const handle = event => {
       if (event.target !== media || !event.isTrusted || (event.type === 'timeupdate' && !media.ended)
         || players.desktop !== guard
         || players.selected !== selected || !selected.sameSource() || !media.isConnected) return;
-      if (event.type === 'pause' && !guard.hold && performance.now() - lastInput < 2000) guard.manualPause = true;
+      if (event.type === 'pause') guard.userPaused();
       if (event.type === 'play' || event.type === 'playing') {
         if (!guard.hold) guard.manualPause = false;
         if (guard.hold) {
@@ -329,6 +329,13 @@ async function operate(action, href, key, seconds) {
     };
     guard = players.desktop = {
       selected, key, href, hold: true, final: null,
+      userPaused() {
+        // The paused flag changes synchronously. A poll or recovery can run
+        // before the pause event, and the site's capture handler may eat it.
+        if (!media.paused) return false;
+        if (!guard.hold && performance.now() - lastInput < 2000) guard.manualPause = true;
+        return !!guard.manualPause;
+      },
       release() {
         for (const name of events) target.removeEventListener(name, handle, true);
         for (const name of ['pointerdown', 'keydown']) target.removeEventListener(name, input, true);
@@ -344,7 +351,7 @@ async function operate(action, href, key, seconds) {
   if (action === 'recover') {
     if (!key.startsWith('https://look.tongji.edu.cn/livingroom?')) return 'changed';
     if (guard.final) return guard.final;
-    if (media.ended || media.seeking || guard.manualPause ||
+    if (media.ended || media.seeking || guard.userPaused() ||
       (seconds !== null && Math.abs(media.currentTime - seconds) > 0.5)) return position();
     guard.hold = true;
     if (!media.paused) media.pause();

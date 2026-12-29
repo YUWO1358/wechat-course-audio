@@ -84,21 +84,21 @@ export function recordingHistory(lessons, save, persist) {
       if (stage === 'starting') state.startedAt = detail.from;
       state.part = detail.part ?? state.part;
       state.seconds = detail.to ?? detail.from ?? state.seconds;
-      flush();
+      return flush();
     },
     progress(seconds) {
       state.seconds = seconds;
-      flush();
+      return flush();
     },
     heartbeat() {
       // A pending summary has no media progress. Do not report a confirmed
       // save or a fresh playhead just because the workbench is responsive.
-      if (state.outcome === 'active' && state.stage === 'finishing') flush();
+      if (state.outcome === 'active' && state.stage === 'finishing') return flush();
     },
     finish(outcome, message = '') {
       state.outcome = outcome;
       if (outcome === 'failed') state.reason = recordingReason(message);
-      flush();
+      return flush();
     }
   };
 }

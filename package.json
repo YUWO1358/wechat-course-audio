@@ -1,15 +1,17 @@
 {
   "name": "wechat-course-audio",
-  "version": "0.3.8",
+  "version": "0.3.9",
   "private": true,
   "license": "SEE LICENSE IN LICENSE",
   "type": "module",
   "engines": { "node": ">=22" },
   "scripts": {
-    "check": "tsc --noEmit",
+    "check": "node ./node_modules/typescript/bin/tsc --noEmit",
     "build": "node scripts/build.mjs",
-    "test:unit": "npm run build && node --test tests/route.test.mjs tests/courses.test.mjs tests/progress.test.mjs tests/series.test.mjs tests/notes.test.mjs tests/catalog.test.mjs tests/restore.test.mjs tests/recorder.test.mjs",
+    "test:unit": "npm run build && node --test tests/build.test.mjs tests/route.test.mjs tests/courses.test.mjs tests/progress.test.mjs tests/series.test.mjs tests/notes.test.mjs tests/catalog.test.mjs tests/restore.test.mjs tests/recorder.test.mjs",
     "test": "npm run test:unit && node tests/extension-smoke.mjs",
+    "test:desktop": "node --test --test-concurrency=1 desktop/*.test.mjs",
+    "test:courses": "node tests/extension-smoke.mjs --courses-only",
     "package": "npm run build && powershell.exe -NoProfile -File scripts/package.ps1"
   },
   "devDependencies": {

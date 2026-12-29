@@ -1,19 +1,19 @@
-import { CourseBrowser, inputUrl, platformFor, platforms } from './browser.js?v=0.4.0.18';
-import { scan, control, resolveCard, sameBiliPart } from './player.js?v=0.4.0.18';
-import { playQueue } from './queue.js?v=0.4.0.18';
-import { audioProgress, fillAudio, recordAudio } from './audio.js?v=0.4.0.18';
+import { CourseBrowser, inputUrl, platformFor, platforms } from './browser.js?v=0.4.0.19';
+import { scan, control, resolveCard, sameBiliPart } from './player.js?v=0.4.0.19';
+import { playQueue } from './queue.js?v=0.4.0.19';
+import { audioProgress, fillAudio, recordAudio } from './audio.js?v=0.4.0.19';
 import { tongjiCards } from './lib/tongji.js';
-import { correctedPosition, recordingHistory, lastRecording, recordingReason } from './history.js?v=0.4.0.18';
+import { correctedPosition, recordingHistory, lastRecording, recordingReason } from './history.js?v=0.4.0.19';
 import { renderNote } from './lib/notes.js';
 import { progressUrl, formatTime } from './lib/progress.js';
 import { biliPart, courseName } from './lib/series.js';
-import { makeDeskControl, newId, lessonId } from './desk-control.js?v=0.4.0.18';
-import { installMcpSetup } from './mcp-setup.js?v=0.4.0.18';
-import { studyLibrary } from './study-library.js?v=0.4.0.18';
-import { captureMissing, resumableTask, taskArchive, updateEstimate } from './workflow.js?v=0.4.0.18';
-import { learningPages } from './learning.js?v=0.4.0.18';
-import { speechQueue } from './local-queue.js?v=0.4.0.18';
-import { setupHub } from './setup-hub.js?v=0.4.0.18';
+import { makeDeskControl, newId, lessonId } from './desk-control.js?v=0.4.0.19';
+import { installMcpSetup } from './mcp-setup.js?v=0.4.0.19';
+import { studyLibrary } from './study-library.js?v=0.4.0.19';
+import { captureMissing, resumableTask, taskArchive, updateEstimate } from './workflow.js?v=0.4.0.19';
+import { learningPages } from './learning.js?v=0.4.0.19';
+import { speechQueue } from './local-queue.js?v=0.4.0.19';
+import { setupHub } from './setup-hub.js?v=0.4.0.19';
 
 const $ = id => document.getElementById(id);
 const select = selector => document.querySelector(selector);
@@ -73,6 +73,7 @@ window.chrome.webview.addEventListener('message', ({ data }) => {
   switch (data.type) {
     case 'localProgress': speech?.progress(data); break;
     case 'modelProgress': hub?.progress(data); break;
+    case 'transferProgress': hub?.transferProgress(data); break;
     case 'controlUnavailable':
       $('allowControl').checked = false;
       $('allowControl').disabled = true;
@@ -293,8 +294,12 @@ function preference(key) {
   try { return localStorage.getItem(key); } catch { return null; }
 }
 function savePreference(key, value) {
-  try { localStorage.setItem(key, value); }
-  catch { notice('偏好设置暂时无法保存，本次仍可继续使用。', true); }
+  try { localStorage.setItem(key, value); return true; }
+  catch {
+    if (!['speechQueue.v1','speechProgress.v1','recentTask'].includes(key))
+      notice('偏好设置暂时无法保存，本次仍可继续使用。', true);
+    return false;
+  }
 }
 async function updateNetwork() {
   const page = browser.page;
@@ -782,10 +787,14 @@ async function start(record, override, { resumeAndSave = false, probeRate = 0, r
     const ids = record ? await Promise.all(entries.map(entry => lessonId(entry.url))) : [];
     controller.signal.throwIfAborted();
     updateEstimate(controller);
-    if (record) history = recordingHistory(entries, save, state => savePreference('recentTask', JSON.stringify({
-      ...state, taskId: controller.taskId, initiator: controller.initiator, study: controller.study, ...transcriptStats(),
-      backupAudio, splitMinutes: save ? splitMinutes : 120
-    })));
+    if (record) history = recordingHistory(entries, save, state => {
+      const ok=savePreference('recentTask', JSON.stringify({
+        ...state, taskId: controller.taskId, initiator: controller.initiator, study: controller.study, ...transcriptStats(),
+        backupAudio, splitMinutes: save ? splitMinutes : 120
+      }));
+      controller.historyWarning=!ok;
+      return ok;
+    });
     const operations = {
       lessons: entries, record, save, resume: plan ? !plan.fromStart : resumeAndSave || $('continue').checked, resumeFrom, signal: controller.signal,
       call, open: openLesson, control: player, update, splitMinutes,
@@ -895,7 +904,12 @@ async function start(record, override, { resumeAndSave = false, probeRate = 0, r
       }
     };
     let file = '';
-    if (record) history.checkpoint('opening', { index: 0 });
+    // Do not touch the recorder or its audio route if a new resumable task
+    // cannot be saved. An older checkpoint is still intact in that case.
+    if (record && history.checkpoint('opening', { index: 0 })===false && save) {
+      history=null;
+      throw new Error('无法保存录课任务，尚未开录。请检查系统盘剩余空间和应用数据目录。');
+    }
     const independent = first => captureMissing({ items: entries, first, controller, call, study, update, history,
       complete: operations.complete, checkpoint: operations.checkpoint,
       async ensureSchool() {
@@ -969,14 +983,19 @@ async function start(record, override, { resumeAndSave = false, probeRate = 0, r
     clearInterval(controller.waitTimer);
     clearTimeout(controller.stopTimer);
     try { write(); } catch { notice('课程进度未能写入本机，请检查剩余空间。', true); }
-    if (record) rememberResult(controller);
+    if (record) {
+      if (controller.historyWarning && lastResult) lastResult.historyWarning=true;
+      rememberResult(controller);
+    }
     task = null;
     if (record) saveSingle = $('singleDefault').checked;
     busy(false);
     applySound();
     render();
     workspace?.finished(controller);
-    if (save) await showPending();
+    if (save) await showPending().catch(()=>notice('无法核对待补存笔记，请检查应用数据目录。',true));
+    if (controller.historyWarning && history)
+      notice('最近的任务进度未能保存。请先核对笔记库和微信，勿按原进度直接续录。',true);
   }
 }
 
@@ -1081,7 +1100,8 @@ function cancelPending(id) {
   const raw = preference('recentTask');
   if (task || !id || resumableTask(raw, courses)?.taskId !== id) throw new Error('任务已变化。');
   const previous = JSON.parse(raw);
-  savePreference('recentTask', JSON.stringify({ ...previous, stamp: Date.now(), outcome: 'cancelled' }));
+  if (!savePreference('recentTask', JSON.stringify({ ...previous, stamp: Date.now(), outcome: 'cancelled' })))
+    throw new Error('无法保存取消状态，原任务仍保留。请先检查系统盘剩余空间。');
   lastResult = { taskId: id, kind: 'recording', outcome: 'cancelled', savedCount: previous.savedCount || 0 };
   rememberResult({ taskId: id, index: previous.index + 1, total: previous.urls.length, entries: previous.urls.map(url => courses.get(url)) });
   render();
@@ -1401,6 +1421,17 @@ async function selfTest() {
   const click = (target, where) => select(where + ' button[data-url="' + target.url + '"]').click();
   const shown = target => async () => address === target.url && (await status()).visible;
   if (browser.mode !== 'system') throw new Error('首次启动应沿用系统网络。');
+  $('openHub').click();
+  await wait(()=>$('setupHub').open,'未打开安装向导');
+  $('checkEnvironment').click();
+  await wait(()=>!$('checkEnvironment').disabled,'运行环境检查超时',60000);
+  if ($('promptWithCheck').hidden || !$('environmentReport').textContent.includes('WebView2'))
+    throw new Error('运行环境检查没有返回结果。');
+  $('promptWithCheck').click();
+  await wait(()=>$('promptTask').value==='diagnose','未生成排障提示词');
+  if (!$('promptText').value.includes('FilesMatch') || /[a-z]:\\/i.test($('promptText').value))
+    throw new Error('排障提示词缺少当前检查结果或包含本机目录。');
+  $('closeHub').click();
   $('networkMode').value = 'auto';
   $('networkMode').dispatchEvent(new Event('change'));
   click(school, '.platforms');
@@ -1628,8 +1659,13 @@ function installLearning() {
 
 function installDeskControl(config) {
   const toggle = $('allowControl');
-  const remembered = preference('allowControl');
-  toggle.checked = remembered === 'on' || (remembered === null && config.controlRequested);
+  try {
+    const remembered = localStorage.getItem('allowControl');
+    toggle.checked = remembered === 'on' || (remembered === null && config.controlRequested);
+  } catch {
+    toggle.checked=false;
+    notice('无法读取控制偏好，本次未启用本机 MCP 控制。',true);
+  }
   const api = {
     state: () => ({
       enabled: toggle.checked, task, lastResult, courses, selected, groups: groups(), history: preference('recentTask'),
@@ -1661,7 +1697,10 @@ function installDeskControl(config) {
   };
   deskControl = makeDeskControl(api);
   toggle.addEventListener('change', () => {
-    savePreference('allowControl', toggle.checked ? 'on' : 'off');
+    if (!savePreference('allowControl', toggle.checked ? 'on' : 'off')) {
+      toggle.checked=false;
+      notice('本次已关闭本机 MCP 控制，但偏好未能保存。请在 AI 客户端改为只读，并在下次启动时核对开关。',true);
+    }
     deskControl = makeDeskControl(api); // revoke outstanding previews
   });
 }
@@ -1690,7 +1729,7 @@ async function init() {
   setFolder(config.test ? '' : config.folder);
   load();
   installLearning();
-  hub = setupHub({ config, speech, call, notice, show, choose, getFolder:()=>folder,
+  hub = setupHub({ config, speech, call, notice, show, choose, getFolder:()=>folder, hasTask:()=>!!(task || scanning),
     refresh:()=>workspace?.refresh().catch(e=>notice(e.message,true)) });
   await speech.inspect().catch(()=>{});
   const previousResult = taskArchive(preference('taskArchive'))[0];
@@ -1698,9 +1737,10 @@ async function init() {
     const { title, ...result } = previousResult;
     lastResult = result;
   }
-  await showPending();
+  await showPending().catch(()=>notice('暂时无法读取待补存的笔记，请核对本地应用数据目录及其权限。',true));
   setCompact(preference('compact') === 'on');
   show('home');
+  await call('appReady');
   verify();
   if (config.test && config.controlTest) seedControlTest(config);
   if (!config.test || config.controlTest) {

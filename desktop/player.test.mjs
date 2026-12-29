@@ -247,6 +247,22 @@ test('同济意外暂停可恢复，用户点击暂停后不自动恢复，切�
   await assert.rejects(control(run, 'recover', { url, seconds: manual.seconds }), /已变更/);
 });
 
+test('页面抢先拦截暂停事件时，恢复操作仍尊重刚发生的真实点击', async t => {
+  const url = lesson(1);
+  const { page, run } = await fixture(t, url, video + '<button id="pause" onclick="document.querySelector(&quot;video&quot;).pause()">暂停</button>');
+  // Neither status nor recovery may depend on the browser having delivered
+  // its asynchronous pause notification to the isolated world.
+  await page.evaluate(() => window.addEventListener('pause', e => e.stopImmediatePropagation(), true));
+  await control(run, 'prepare', { url, seconds: 0 });
+  await control(run, 'play', { url });
+  await page.click('#pause');
+  assert.equal(await page.evaluate(() => document.querySelector('video').paused), true);
+  const result = await control(run, 'recover', { url, seconds: 0 });
+  assert.equal(result.manualPause, true);
+  assert.equal(result.paused, true);
+  assert.equal((await control(run, 'status', { url })).manualPause, true);
+});
+
 test('同济外层播放器为空时选中同源内嵌视频，切换课次后禁止串录', async t => {
   const url = lesson(1);
   const { page, run } = await fixture(t, url, '<video id="cmc_player_video" preload="none"></video><iframe></iframe>');

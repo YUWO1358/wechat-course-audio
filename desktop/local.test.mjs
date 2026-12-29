@@ -10,7 +10,8 @@ import { lessonId, makeDeskControl } from './ui/desk-control.js';
 import { speechQueue, eligible, words, queued } from './ui/local-queue.js';
 import { transcriptRows, matches } from './ui/transcript-search.js';
 import { renderStudy, assess } from './ui/study.js';
-import { configText, promptText, clients, prompts, isDeskPath, installHelp } from './ui/prompts.js';
+import { configText, promptText, clients, prompts, isDeskPath, installHelp, acceptsCourse, acceptsRange,
+  diagnosticFacts, matchingPrompts } from './ui/prompts.js';
 import { recordingHistory, lastRecording, recordingReason } from './ui/history.js';
 
 const url='https://look.tongji.edu.cn/livingroom?course_id=97&sub_id=3&tenant_code=100';
@@ -137,6 +138,69 @@ test('释放识别进程期间新加入的自动任务也会继续',async()=>{
   await wait(()=>speech.current().phase==='complete');
   assert.equal(speech.current().completed,2);
 });
+test('转写队列拒绝重复和错误类型的标识，只恢复有效字段',()=>{
+  const item={id:lesson.lessonId,audio:wave(1).audioId,missing:true,words:'',path:'不应恢复'};
+  const raw={jobId:'a'.repeat(32),home:'b'.repeat(32),finished:3,items:[item],review:'100',
+    phase:'running',title:'上次的课名',unexpected:'不应恢复'};
+  const state=queued(JSON.stringify(raw));
+  assert.equal(state.phase,'paused');
+  assert.equal(state.review,0);
+  assert.ok(!JSON.stringify(state).includes('不应恢复'));
+  assert.ok(!state.title);
+  assert.equal(queued(JSON.stringify({...raw,items:[item,item]})),null);
+  assert.equal(queued(JSON.stringify({...raw,jobId:[raw.jobId]})),null);
+  assert.equal(queued(JSON.stringify({...raw,items:[{...item,audio:[item.audio]}]})),null);
+  assert.equal(queued(JSON.stringify({...raw,finished:Number.MAX_SAFE_INTEGER})),null);
+  assert.ok(mock([],new Map([['speechQueue.v1','{}']])).notices.some(s=>s.includes('记录异常')));
+});
+test('保存失败不会启动未登记的转写，也不会把取消失败显示成已取消',async()=>{
+  for (const rejected of [()=>false,()=>{throw Error('受限');}]) {
+    const {api,speech,calls,storage}=mock([wave(1)]);
+    const save=api.save;
+    api.save=rejected;
+    await assert.rejects(speech.add([row]),/无法保存转写队列/);
+    assert.equal(speech.current(),null);
+    assert.equal(speech.busy,false);
+    assert.equal(calls.filter(c=>c[0]==='speechRecognize').length,0);
+    api.save=save;
+    api.consume=async()=>{throw Error('识别被中断');};
+    const job=await speech.add([row]);
+    await wait(()=>speech.current().phase==='paused');
+    const snapshot=storage.get('speechQueue.v1');
+    assert.doesNotMatch(snapshot,/识别被中断|控制原理/);
+    api.save=rejected;
+    await assert.rejects(speech.control('cancel',job.jobId),/无法保存转写队列/);
+    assert.equal(speech.current().phase,'paused');
+    assert.equal(speech.current().pending,1);
+    assert.equal(storage.get('speechQueue.v1'),snapshot);
+    api.save=save;
+    await speech.control('cancel',job.jobId);
+    assert.equal(queued(storage.get('speechQueue.v1')).phase,'cancelled');
+  }
+});
+test('转写途中系统盘写满后暂停，修复后跳过已识别的 WAV 并完成剩余任务',async()=>{
+  const clips=[wave(1),wave(2)];
+  const {api,speech,calls,storage}=mock(clips);
+  const save=api.save;
+  api.consume=async({audioId})=>{
+    if (audioId!==clips[0].audioId) return;
+    api.save=()=>{throw Error('已满');};
+    speech.progress({audioId,duration:30,seconds:19,lines:1});
+  };
+  const {jobId}=await speech.add([row]);
+  await wait(()=>!speech.busy);
+  assert.match(speech.detail.message,/无法保存转写队列/);
+  assert.equal(speech.current().phase,'paused');
+  assert.equal(queued(storage.get('speechQueue.v1')).items.length,2);
+  assert.equal(clips[0].hasLocal,true);
+  assert.equal(clips[1].hasLocal,undefined);
+  api.save=save;
+  await speech.control('resume',jobId);
+  await wait(()=>!speech.busy);
+  assert.equal(speech.current().phase,'complete');
+  assert.equal(speech.current().completed,2);
+  assert.equal(calls.filter(c=>c[0]==='speechRecognize').length,2);
+});
 test('课内搜索分来源、兼容全角和空白、保留原课与 WAV 两条时间轴',()=>{
   const rows=transcriptRows(lesson,[
     wave(2,{hasTranscript:true,hasLocal:true,hasWechat:true,transcript:'[00:02] 微信稿\n[00:09] 第二句',
@@ -198,6 +262,10 @@ test('AI 只可发起现有录音的受控转写，不能从结果看到正文�
 test('AI 连接提示词按客户端与实际路径区分权限，全体提示词可单独使用',()=>{
   const path="D:\\AI 学习\\O'Neil\\CourseDesk.exe";
   assert.ok(isDeskPath(path));assert.ok(isDeskPath('C:\\CourseDesk.exe'));
+  for(const part of ['CONIN$','CONOUT$.log','cOm¹','LPT1 .data','NＵL','ＡＵＸ','…','目录\u202eabc','不可\u2066见','目录／..','带空格 '])
+    assert.ok(!isDeskPath('D:\\'+part+'\\CourseDesk.exe'),part);
+  for(const safe of ['软件 (2026)','AI 学习','C++ 课堂','卷一 #30% ! & O’Brien','contemporary','com10'])
+    assert.ok(isDeskPath('D:\\'+safe+'\\CourseDesk.exe'),safe);
   for (const p of ['D:\\MyCourseDesk.exe','D:\\app','C:\\..\\CourseDesk.exe','http://url/','x\\CourseDesk.exe','D:\\CourseDesk.exe --other'])
     assert.equal(isDeskPath(p),false);
   for(const [client] of clients) for(const control of [true,false]){
@@ -205,12 +273,12 @@ test('AI 连接提示词按客户端与实际路径区分权限，全体提示�
     const text=promptText('connect',{client,command:path,control});
     assert.ok(text.includes(config));
     assert.equal(text.includes('--mcp-control'),control);
-    if(['cursor','claude','vscode'].includes(client)){
+    if(['cursor','claude','vscode','copilot'].includes(client)){
       const obj=JSON.parse(config);
       assert.equal((obj.servers||obj.mcpServers).course_desk.command,path);
     }
   }
-  assert.ok(prompts.length>=24);
+  assert.ok(prompts.length>=42);
   assert.equal(new Set(prompts.map(p=>p.id)).size,prompts.length);
   for(const {id} of prompts){
     const text=promptText(id);
@@ -219,6 +287,56 @@ test('AI 连接提示词按客户端与实际路径区分权限，全体提示�
     assert.doesNotMatch(text,/Users[\\/]+[^\\/\s]+|github project|undefined/i);
   }
   assert.match(promptText('connect',{command:'javascript:bad'}),/占位符/);
+});
+test('只将选定课次用于可限定范围的任务，诊断只接收列出的状态',()=>{
+  const report={Version:'0.4.0-preview.19',Edition:'offline',FilesMatch:false,MissingOrChanged:['私有文件'],
+    WindowsBuild:19045,Framework48OrLater:true,Architecture:'AMD64',WebView2Detected:false,
+    InventoryIssue:'incomplete',FilesChecked:18,Summary:'私有消息',url:'私有链接',VisualCppX64Registered:'私有内容'};
+  const facts=diagnosticFacts(report);
+  for (const state of ['ready','skipped','mismatch','dependency','architecture','blocked','timeout','unknown','notTested'])
+    assert.deepEqual(JSON.parse(diagnosticFacts({SpeechRuntime:state})),{SpeechRuntime:state});
+  assert.equal(diagnosticFacts({SpeechRuntime:'私有路径',ParallelAdvice:'私有硬件值',WindowRuntime:'私有路径'}),'');
+  assert.equal(diagnosticFacts({WindowRuntime:'failed'}),'{"WindowRuntime":"failed"}');
+  assert.match(promptText('diagnose'),/WindowRuntime[\s\S]+较浅/);
+  for (const advice of ['single','dualOptional','notTested']) {
+    const summary=diagnosticFacts({ParallelAdvice:advice,FreeMemory:11111,ProcessorCount:12});
+    assert.deepEqual(JSON.parse(summary),{ParallelAdvice:advice});
+  }
+  assert.deepEqual(JSON.parse(facts),{Version:report.Version,Edition:'offline',FilesMatch:false,ProblemCount:1,
+    WindowsBuild:19045,Framework48OrLater:true,Architecture:'AMD64',WebView2Detected:false,InventoryIssue:'incomplete',FilesChecked:18});
+  assert.equal(diagnosticFacts({WindowsBuild:'私有',Version:'私有',Architecture:'私有',Edition:'私有',InventoryIssue:'私有',FilesMatch:'false'}),'');
+  for (const p of prompts){
+    const value=promptText(p.id,{course:'课名标记\n"第1讲"',range:'课次标记\u202e第二讲',report,command:'D:\\路径标记\\CourseDesk.exe'});
+    assert.equal(value.includes('课名标记'),acceptsCourse(p),p.id);
+    assert.equal(value.includes('课次标记'),acceptsRange(p),p.id);
+    assert.equal(value.includes('路径标记'),p.id==='connect',p.id);
+    assert.equal(value.includes(facts),p.id==='diagnose',p.id);
+    assert.doesNotMatch(value,/私有文件|私有消息|私有链接|私有内容|\u202e/);
+    if (p.level==='read') assert.doesNotMatch(value,/--mcp-control|desk_status|start_recording|transcribe_course|open_workbench/);
+    if (p.level==='control') assert.match(value,/mcp_status[\s\S]+desk_status/);
+    if (value.includes('start_recording')) assert.match(value,/等我明确同意录课后.*planId/);
+  }
+  assert.match(promptText('pilot'),/只包含已确认的一个编号/);
+  assert.match(promptText('pet'),/仍在尝试与更新/);
+  assert.match(promptText('readProgress'),/recording_status[\s\S]+queue_progress/);
+  assert.match(promptText('onlyOne',{range:'第3讲'}),/第3讲.*禁止扩大/);
+  assert.doesNotMatch(promptText('study',{range:'第3讲'}),/第3讲/);
+});
+test('提示词能按全角字母和多个关键词检索，空结果不回退到其他任务',()=>{
+  for(const [query,id] of [['安装包 选哪个','install'],['单路 加速','parallel'],[' ＶＳＣＯＤＥ  配置 ','connect'],['单讲 补稿','onlyOne'],['换机 迁移','transfer'],
+    ['　复习 教材','textbook'],['B站 连播','playlist'],['桌宠 deepseek','pet'],['检查 运行库','diagnose']])
+    assert.ok(matchingPrompts(query).some(p=>p.id===id),query);
+  assert.equal(matchingPrompts('完全不匹配的功能').length,0);
+  assert.equal(matchingPrompts('   ').length,prompts.length);
+});
+test('首次安装只选一个主包，验证连接先查模式，读课表前需同意并且限制条数',()=>{
+  const install=promptText('install');
+  for (const name of ['带教程版','-guided.zip','标准版','-offline.zip','SHA256SUMS.txt','-LiteralPath','导入离线包'])
+    assert.ok(install.includes(name),name);
+  for (const id of ['connect','verify'])
+    assert.match(promptText(id),/mcp_status[\s\S]+我同意[\s\S]+limit=1/);
+  assert.match(promptText('diagnose'),/ParallelAdvice[\s\S]+dualOptional/);
+  assert.match(promptText('parallel'),/可试双路/);
 });
 test('联网排障只出现在安装问题中，提示词不继承课程、客户端或路径',()=>{
   assert.match(promptText('install'),/跟随系统/);
@@ -252,7 +370,9 @@ test('解压版指引可离线使用，首装、联网排障和教材自测各�
   assert.match(main.slice(study),/id="sample"[\s\S]+data-answer="-1"[\s\S]+data-prompt="textbook"/);
   assert.doesNotMatch(guide,/<(?:script|iframe|video|img)\b[^>]*\bsrc=/i);
   const catalog=(await readFile(join(root,'AI-功能提示词.txt'),'utf8')).replaceAll('\r','');
-  for(const id of ['vpn','textbook']) assert.ok(catalog.includes(promptText(id)));
+  for(const {id} of prompts) assert.ok(catalog.includes(promptText(id)),id);
+  for(const [client] of clients) for(const control of [false,true])
+    assert.ok(catalog.includes(promptText('connect',{client,control})),client);
 });
 test('独立录制的回执按音频计数，网站故障反馈不持久化网址',()=>{
   const history=[];

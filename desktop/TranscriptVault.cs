@@ -47,10 +47,11 @@ namespace CourseDesk
             line.Text = UnclearSound;
             line.Review = true;
         }
+        private static string ReceiptId(Map clip) => Key(clip, clip.ContainsKey("receiptId") ? "receiptId" : "audioId");
         private static string Fingerprint(Map clip) => Digest(SpeechModel.Revision + "|" +
-            Key(clip, "lessonId") + "|" + Key(clip, "audioId") + "|" + Field(clip, "audioStamp"));
+            Key(clip, "lessonId") + "|" + ReceiptId(clip) + "|" + (Field(clip, "receiptStamp") ?? Field(clip, "audioStamp")));
         private static int Samples(Map clip) => checked((int)((Int64.Parse(Field(clip, "audioStamp").Split('-')[1]) - 44) / 2));
-        private static string PageName(Map clip) => Key(clip, "audioId") + "." + Fingerprint(clip).Substring(0, 16) + ".json";
+        private static string PageName(Map clip) => ReceiptId(clip) + "." + Fingerprint(clip).Substring(0, 16) + ".json";
         private static JavaScriptSerializer Serializer() => new JavaScriptSerializer { MaxJsonLength = 8100000, RecursionLimit = 10 };
         private static SpeechPage ReadPage(string path, Map clip, out string prior)
         {

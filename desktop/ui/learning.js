@@ -1,7 +1,7 @@
-import { term, time, estimate } from './study.js?v=0.4.0.18';
-import { resumableTask, taskArchive } from './workflow.js?v=0.4.0.18';
-import { transcriptSearch } from './transcript-search.js?v=0.4.0.18';
-import { words } from './local-queue.js?v=0.4.0.18';
+import { term, time, estimate } from './study.js?v=0.4.0.19';
+import { resumableTask, taskArchive } from './workflow.js?v=0.4.0.19';
+import { transcriptSearch } from './transcript-search.js?v=0.4.0.19';
+import { words } from './local-queue.js?v=0.4.0.19';
 
 const $ = id => document.getElementById(id);
 const el = (tag, text = '', style = '') => {

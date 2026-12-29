@@ -1,4 +1,4 @@
-import { time, plain } from './study.js?v=0.4.0.18';
+import { time, plain } from './study.js?v=0.4.0.19';
 
 const compact = s => String(s || '').normalize('NFKC').toLocaleLowerCase().replace(/\s+/g,'');
 const make = (name, text='', cls='') => {
