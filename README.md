@@ -2,7 +2,7 @@
 
 我上了一门全是知识点的课，实在无心好好复习，于是做了这个工具。
 
-**[下载 Windows 版](https://github.com/YUWO1358/wechat-course-audio/releases/download/v0.4.0-preview.18/wechat-course-audio-desktop-v0.4.0-preview.18-windows-x64.zip)** · [安装与离线包](#desktop) · [两分钟实录](https://github.com/YUWO1358/wechat-course-audio/releases/download/v0.4.0-preview.18/CourseDesk-intro-zh.mp4) · [使用说明](desktop/README.md) · [下载与校验](https://github.com/YUWO1358/wechat-course-audio/releases/tag/v0.4.0-preview.18) · [浏览器扩展 v0.3.8](#extension)
+**[下载 Windows 带教程版 · 26.7 MiB](https://github.com/YUWO1358/wechat-course-audio/releases/download/v0.4.0-preview.19/CourseDesk-v0.4.0-preview.19-windows-x64-guided.zip)** · [标准版与离线整包](#desktop) · [两分钟实录](https://github.com/YUWO1358/wechat-course-audio/releases/download/v0.4.0-preview.19/CourseDesk-intro-zh.mp4) · [使用说明](desktop/README.md) · [下载与校验](https://github.com/YUWO1358/wechat-course-audio/releases/tag/v0.4.0-preview.19) · [浏览器扩展 v0.3.9](#extension)
 
 <p>
   <a href="docs/course-workflow.png">
@@ -65,22 +65,25 @@
 
 <a id="desktop"></a>
 
-## 桌面预览版 v0.4.0-preview.18
+## 桌面预览版 v0.4.0-preview.19
 
-适用于 Windows 10 / 11 x64。下列两个安装包任选一个。完整解压到固定目录，打开 `CourseDesk.exe`。第一次使用可先打开同目录的「开始使用.html」。
+适用于 Windows 10 / 11 x64。下列三个包任选一个，完整解压到名称较短的新目录。先双击「检查运行环境.cmd」，再打开 `CourseDesk.exe`。课程和笔记请保留在原来的位置。
 
-| 想怎么用 | 下载哪个包 |
+| 我想做什么 | 下载哪个包 |
 | --- | --- |
-| 先试微信转写，或进程序后再下载本地模型 | [桌面版](https://github.com/YUWO1358/wechat-course-audio/releases/download/v0.4.0-preview.18/wechat-course-audio-desktop-v0.4.0-preview.18-windows-x64.zip) |
-| 希望一次备好程序、本地模型和入门实录 | [离线整包](https://github.com/YUWO1358/wechat-course-audio/releases/download/v0.4.0-preview.18/CourseDesk-v0.4.0-preview.18-windows-x64-offline.zip)。在「下载与 AI 配置」选择「导入离线包」，选中包内的模型 ZIP，无需另行解压模型。 |
+| 第一次用，跟着视频操作 | **[带教程版 · 26.7 MiB](https://github.com/YUWO1358/wechat-course-audio/releases/download/v0.4.0-preview.19/CourseDesk-v0.4.0-preview.19-windows-x64-guided.zip)**，含程序、实录、字幕和 42 项 AI 提示词 |
+| 已经会用，更新程序 | [标准版 · 9.3 MiB](https://github.com/YUWO1358/wechat-course-audio/releases/download/v0.4.0-preview.19/wechat-course-audio-desktop-v0.4.0-preview.19-windows-x64.zip)，含程序和提示词，可稍后下载语音模型 |
+| 目标电脑不方便下载模型 | [离线整包 · 841.3 MiB](https://github.com/YUWO1358/wechat-course-audio/releases/download/v0.4.0-preview.19/CourseDesk-v0.4.0-preview.19-windows-x64-offline.zip)，含带教程版和模型 ZIP。在「下载与 AI 配置 → 本地模型」点「导入离线包」，直接选中模型 ZIP。 |
 
-已有桌面版可[单独下载本地模型](https://github.com/YUWO1358/wechat-course-audio/releases/download/v0.4.0-preview.18/CourseDesk-Qwen3-ASR-0.6B-int8-v1.zip)。想先看看怎么用，可以[下载图文入门包](https://github.com/YUWO1358/wechat-course-audio/releases/download/v0.4.0-preview.18/CourseDesk-quickstart-zh.zip)，解压后打开「下载与使用.html」，看实录、试做教材示例或复制提示词。
+已有桌面版可[单独下载本地模型](https://github.com/YUWO1358/wechat-course-audio/releases/download/v0.4.0-preview.19/CourseDesk-Qwen3-ASR-0.6B-int8-v1.zip)。想先看看怎么用，可以[下载图文入门包](https://github.com/YUWO1358/wechat-course-audio/releases/download/v0.4.0-preview.19/CourseDesk-quickstart-zh.zip)，解压后打开「下载与使用.html」，看实录、试做教材示例或复制提示词。
+
+**换电脑前**，先在原机打开「下载与 AI 配置 → 首次使用」，点击「生成迁移校验」，再完整复制笔记库。详见[换机步骤与本版测试结果](docs/release-validation-preview.19.md)。[下载 SHA-256 校验清单](https://github.com/YUWO1358/wechat-course-audio/releases/download/v0.4.0-preview.19/SHA256SUMS.txt)
 
 ### 视频与提示词
 
-[![两分钟实录，看看怎样从三个多小时的回放里找到老师讲过的重点](docs/coursedesk-intro-v0.4.jpg)](https://github.com/YUWO1358/wechat-course-audio/releases/download/v0.4.0-preview.18/CourseDesk-intro-zh.mp4)
+[![两分钟实录，看看怎样从三个多小时的回放里找到老师讲过的重点](docs/coursedesk-intro-v0.4.jpg)](https://github.com/YUWO1358/wechat-course-audio/releases/download/v0.4.0-preview.19/CourseDesk-intro-zh.mp4)
 
-[入门实录（4 分 23 秒，无旁白）](https://github.com/YUWO1358/wechat-course-audio/releases/download/v0.4.0-preview.18/CourseDesk-guide-zh.mp4) · [中文字幕](https://github.com/YUWO1358/wechat-course-audio/releases/download/v0.4.0-preview.18/CourseDesk-guide-zh.srt) · [32 项完整 AI 提示词](https://github.com/YUWO1358/wechat-course-audio/releases/download/v0.4.0-preview.18/CourseDesk-AI-prompts-zh.txt) · [两分钟短片与随片提示词](https://github.com/YUWO1358/wechat-course-audio/releases/download/v0.4.0-preview.18/CourseDesk-intro-prompts-zh.zip)
+[入门实录（4 分 23 秒，无旁白）](https://github.com/YUWO1358/wechat-course-audio/releases/download/v0.4.0-preview.19/CourseDesk-guide-zh.mp4) · [中文字幕](https://github.com/YUWO1358/wechat-course-audio/releases/download/v0.4.0-preview.19/CourseDesk-guide-zh.srt) · [42 项完整 AI 提示词](https://github.com/YUWO1358/wechat-course-audio/releases/download/v0.4.0-preview.19/CourseDesk-AI-prompts-zh.txt) · [两分钟短片与随片提示词](https://github.com/YUWO1358/wechat-course-audio/releases/download/v0.4.0-preview.19/CourseDesk-intro-prompts-zh.zip)
 
 ## 连接自己的 AI
 
@@ -90,13 +93,13 @@
 
 <a id="extension"></a>
 
-## 浏览器扩展 v0.3.8（稳定版）
+## 浏览器扩展 v0.3.9（稳定版）
 
-以下下载、安装和使用步骤适用于浏览器扩展。扩展与桌面版可分别使用，请勿同时启动两边的录音任务。
+Windows 上的 Chrome / Edge 扩展可以把课程标签页的声音转送到虚拟声卡，供微信输入法 AI 录音笔转写。默认静音录课，也可以边录边听。请勿同时在桌面版和扩展中录音。
 
-Windows 上的 Chrome / Edge 扩展，把课程标签页的声音送到虚拟声卡，供微信输入法 AI 录音笔转写。默认静音录课，也可以边录边听。
+**[下载 v0.3.9 Windows 完整包](https://github.com/YUWO1358/wechat-course-audio/releases/download/v0.3.9/wechat-course-audio-v0.3.9-windows.zip)** · [仅下载扩展](https://github.com/YUWO1358/wechat-course-audio/releases/download/v0.3.9/wechat-course-audio-v0.3.9.zip) · [校验清单](https://github.com/YUWO1358/wechat-course-audio/releases/download/v0.3.9/wechat-course-audio-v0.3.9-SHA256SUMS.txt) · [基础教程（v0.3.7，4 分 10 秒）](https://github.com/YUWO1358/wechat-course-audio/releases/download/v0.3.9/wechat-course-audio-v0.3.7-guide-zh.mp4) · [字幕](https://github.com/YUWO1358/wechat-course-audio/releases/download/v0.3.9/wechat-course-audio-v0.3.7-guide-zh.srt) · [所有版本](https://github.com/YUWO1358/wechat-course-audio/releases) · [反馈问题](https://github.com/YUWO1358/wechat-course-audio/issues)
 
-**[下载 v0.3.8 Windows 完整包](https://github.com/YUWO1358/wechat-course-audio/releases/download/v0.3.8/wechat-course-audio-v0.3.8-windows.zip)** · [基础教程（v0.3.7，4 分 10 秒）](https://github.com/YUWO1358/wechat-course-audio/releases/download/v0.3.8/wechat-course-audio-v0.3.7-guide-zh.mp4) · [字幕](https://github.com/YUWO1358/wechat-course-audio/releases/download/v0.3.8/wechat-course-audio-v0.3.7-guide-zh.srt) · [所有版本](https://github.com/YUWO1358/wechat-course-audio/releases) · [反馈问题](https://github.com/YUWO1358/wechat-course-audio/issues)
+完整包已附带编译好的录音助手。打开「开始使用与 AI 安装.txt」可把检查步骤交给自己的 AI，无需安装开发工具。升级请先保留旧目录与原扩展 ID，按[安装步骤](#安装)核对加载路径。
 
 <!-- extension-kit -->
 个人独立开发项目，与腾讯、微信、同济大学、哔哩哔哩及 VB-Audio 无官方隶属或合作关系。
